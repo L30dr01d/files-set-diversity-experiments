@@ -60,14 +60,14 @@ def test_profiles_each_exact_subset_for_both_analyzers(tmp_path, monkeypatch):
 
     fig = module.plot_panhard_coverage(result, experiment)
     try:
-        assert [axis.get_title() for axis in fig.axes[:3]] == list(datasets)
-        assert len(fig.axes) == 9
-        assert fig.axes[0].get_shared_x_axes().joined(fig.axes[0], fig.axes[6])
-        assert not fig.axes[0].get_shared_x_axes().joined(fig.axes[0], fig.axes[1])
-        assert [len(series) for series in fig.axes[3].containers] == [3, 3]
-        assert [len(series) for series in fig.axes[7].containers] == [2, 2]
-        assert all(axis.lines[-1].get_xdata()[0] == 2 for axis in fig.axes[0::3])
-        assert any("timeout" in label.get_text().lower() for label in fig.axes[2].texts)
+        assert [axis.get_title() for axis in fig.axes[::5]] == list(datasets)
+        assert len(fig.axes) == 15
+        assert fig.axes[0].get_shared_x_axes().joined(fig.axes[0], fig.axes[4])
+        assert not fig.axes[0].get_shared_x_axes().joined(fig.axes[0], fig.axes[5])
+        assert [len(series) for series in fig.axes[3].containers] == [3]
+        assert [len(series) for series in fig.axes[7].containers] == [2]
+        assert all(axis.lines[-1].get_xdata()[0] == 2 for axis in fig.axes[:5])
+        assert any("timeout" in label.get_text().lower() for label in fig.axes[10].texts)
     finally:
         plt.close(fig)
 
@@ -90,7 +90,7 @@ def test_two_file_dataset_shows_diversity_and_residual():
     fig = plot_panhard_coverage({"data": {"stop_count": 2, "steps": [step]}}, experiment)
     try:
         assert 75 <= fig.axes[1].get_ylim()[1] < 100
-        assert 50 <= fig.axes[2].get_ylim()[1] < fig.axes[1].get_ylim()[1]
+        assert 50 <= fig.axes[3].get_ylim()[1] < fig.axes[1].get_ylim()[1]
         lines = {line.get_label(): line for line in fig.axes[0].lines}
         assert list(lines["Residual"].get_ydata()) == [-0.5]
         assert lines["Residual"].get_linestyle() == ":"

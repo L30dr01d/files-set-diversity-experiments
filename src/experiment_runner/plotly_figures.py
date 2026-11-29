@@ -6,7 +6,7 @@ from pathlib import Path
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
-from .coverage_with_filter import COLUMNS, PLOT_ROWS
+from .coverage_with_filter import BUDGET_PERCENTS, GOALS, PLOT_ROWS
 from .plotting import RESIDUAL_COLOR, peak_position, tool_color
 from .results import collect_cells
 from .score_for_fastr import BUDGET_PCTS
@@ -17,6 +17,18 @@ def _add_residual(panel, x, residuals):
     panel.append(go.Scatter(x=x, y=residuals, name="Residual", mode="lines+markers",
                             line=dict(color=RESIDUAL_COLOR, dash="dot")))
     return peak_position(x, residuals)
+
+
+def _coverage_box(values, category, analyzer, color):
+    from matplotlib.cbook import boxplot_stats
+
+    if not values:
+        return go.Box(name=analyzer, marker_color=color, x=[], y=[])
+    stats, = boxplot_stats(values, whis=(0, 100))
+    return go.Box(name=analyzer, marker_color=color, x=[category], y=[values],
+                  q1=[stats["q1"]], median=[stats["med"]], q3=[stats["q3"]],
+                  lowerfence=[stats["whislo"]], upperfence=[stats["whishi"]],
+                  mean=[stats["mean"]], boxmean=True)
 
 
 def build_figure(exp, cells):
@@ -70,41 +82,24 @@ def build_figure(exp, cells):
                     )
                 )
         elif exp.type == "coverage_with_filter":
-            for analyzer, label, _ in PLOT_ROWS:
-                for metric, title, adequate in COLUMNS:
-                    if analyzer == "both" and not adequate:
-                        continue
-                    unit = "Files kept (%)" if adequate else "Coverage (%)"
-                    panel = panels[f"{dataset} · {label} · {title}", unit, 100]
-                    if adequate:
-                        counts = (
-                            data.get("adequacy", {}).get(analyzer, {}).get(metric, [])
-                        )
-                        panel.append(
-                            go.Box(
-                                y=[
-                                    100 * n / data["dataset_size"]
-                                    for n in counts
-                                    if data["dataset_size"]
-                                ],
-                                name=label,
-                            )
-                        )
-                    else:
-                        for budget, draws in (
-                            data.get("budgets", {}).get(analyzer, {}).items()
-                        ):
-                            panel.append(
-                                go.Box(
-                                    y=[draw[metric] for draw in draws],
-                                    name=f"{budget}%",
-                                )
-                            )
+            for analyzer, label, color in PLOT_ROWS:
+                if analyzer != "both":
+                    budgets = data.get("budgets", {}).get(analyzer, {})
+                    for metric, title in GOALS[:2]:
+                        panel = panels[f"{dataset} · {label} · {title}", "Coverage (%)", 100]
+                        for pct in BUDGET_PERCENTS:
+                            values = [draw[metric] for draw in budgets.get(str(pct), [])]
+                            panel.append(_coverage_box(values, f"{pct}%", label, color))
+                panel = panels[f"{dataset} · {label} · Adequacy", "Files kept (%)", 100]
+                for metric, goal in GOALS:
+                    counts = data.get("adequacy", {}).get(analyzer, {}).get(metric, [])
+                    values = [100 * n / data["dataset_size"] for n in counts if data.get("dataset_size")]
+                    panel.append(_coverage_box(values, goal, label, color))
         elif exp.type.startswith("coverage_"):
             steps = data.get("steps") or []
             missing += int(payload is not None and not steps)
             x = [s["remaining_count"] for s in steps]
-            key = (dataset, "Panhard diversity", 1)
+            key = (f"{dataset} · Panhard diversity", "Panhard diversity", 1)
             panels[key].append(
                 go.Scatter(
                     x=x,
@@ -116,10 +111,11 @@ def build_figure(exp, cells):
             stops[key] = data.get("stop_count")
             peaks[key] = _add_residual(panels[key], x, [s["residual"] for s in steps])
             for metric in ("line", "mcdc"):
-                key = (dataset, f"{metric.upper()} coverage (%)", 100)
-                stops[key] = data.get("stop_count")
                 for analyzer, label, color in PLOT_ROWS:
                     if analyzer != "both":
+                        title = "Line" if metric == "line" else "MC/DC"
+                        key = (f"{dataset} · {label} · {title}", "Coverage (%)", 100)
+                        stops[key] = data.get("stop_count")
                         panels[key].append(
                             go.Bar(
                                 x=x,
@@ -203,8 +199,27 @@ def build_figure(exp, cells):
     return _layout(exp, panels, stops, peaks, missing, partial)
 
 
+def _values(traces):
+    for trace in traces:
+        for item in trace.y or ():
+            if isinstance(item, (tuple, list)):
+                yield from item
+            elif item is not None:
+                yield item
+
+
 def _layout(exp, panels, stops, peaks, missing, partial):
-    rows = len(panels)
+    if exp.type == "coverage_with_filter":
+        block = [[{}, {}, {}], [{}, {}, {}], [{"colspan": 3}, None, None]]
+    elif exp.type.startswith("coverage_with_filter_panhard"):
+        block = [[{"colspan": 2}, None], [{}, {}], [{}, {}]]
+    else:
+        block = [[{}]]
+    per_dataset = sum(cell is not None for row in block for cell in row)
+    specs = block * (len(panels) // per_dataset)
+    rows, cols = len(specs), len(block[0])
+    positions = [(r, c) for r, cells in enumerate(specs, 1)
+                 for c, cell in enumerate(cells, 1) if cell is not None]
     categories = exp.type in ("score_per_measure", "measure_per_set", "score_for_random_filter")
     longest = max((len(str(x)) for traces in panels.values() for trace in traces
                    for x in (trace.x or ())), default=0) if categories else 0
@@ -213,34 +228,40 @@ def _layout(exp, panels, stops, peaks, missing, partial):
     gap = 128 + label_space
     inner_height = rows * 260 + (rows - 1) * gap
     bottom = 65 + label_space
+    titles = [key[0].split(" · ", 1)[1] if cols > 1 else key[0] for key in panels]
     fig = make_subplots(
-        rows=rows, cols=1, subplot_titles=[p[0] for p in panels],
+        rows=rows, cols=cols, specs=specs, subplot_titles=titles,
         vertical_spacing=gap / inner_height if rows > 1 else 0,
     )
     menus = []
     marker_legend = set()
     trace_legend = set()
-    for row, (key, traces) in enumerate(panels.items(), 1):
+    for index, ((row, col), (key, traces)) in enumerate(zip(positions, panels.items(), strict=True), 1):
         _, unit, upper = key
+        if cols > 1 and (index - 1) % per_dataset == 0:
+            fig.add_annotation(text=key[0].split(" · ", 1)[0], showarrow=False,
+                               xref="paper", yref="paper", x=0.5,
+                               y=fig.get_subplot(row, col).yaxis.domain[1], yshift=68)
+
         for trace in traces:
             trace.update(legendgroup=trace.name, showlegend=trace.name not in trace_legend)
             trace_legend.add(trace.name)
-            fig.add_trace(trace, row=row, col=1)
-        fig.update_yaxes(title_text=unit, row=row, col=1)
+            fig.add_trace(trace, row=row, col=col)
+        fig.update_yaxes(title_text=unit, row=row, col=col)
         if exp.type == "score_for_fastr":
             xlabel = "Budget (% of original suite)"
         elif exp.type == "score_for_random_filter":
             xlabel = "Remaining files (% · count · sample size)"
         elif exp.type.startswith(("score_for_panhard", "coverage_with_filter_panhard")):
             xlabel = "Remaining file count"
-            fig.update_xaxes(autorange="reversed", row=row, col=1)
+            fig.update_xaxes(autorange="reversed", row=row, col=col)
         else:
             xlabel = {"score_per_measure": "Dataset", "measure_per_set": "Measure"}.get(
                 exp.type
             )
         if categories:
-            fig.update_xaxes(tickangle=-45, row=row, col=1)
-        fig.update_xaxes(title_text=xlabel, automargin=True, row=row, col=1)
+            fig.update_xaxes(tickangle=-45, row=row, col=col)
+        fig.update_xaxes(title_text=xlabel, automargin=True, row=row, col=col)
         for name, position, color, dash, width in (
             ("Maximum residual", peaks.get(key), RESIDUAL_COLOR, "solid", 4),
             ("Filter stop", stops.get(key), "#333333", "dash", 2),
@@ -248,19 +269,19 @@ def _layout(exp, panels, stops, peaks, missing, partial):
             if position is not None:
                 fig.add_vline(x=position, name=name, legendgroup=name,
                               showlegend=name not in marker_legend,
-                              line=dict(color=color, dash=dash, width=width), row=row, col=1)
+                              line=dict(color=color, dash=dash, width=width), row=row, col=col)
                 marker_legend.add(name)
-        axis = "yaxis" + (str(row) if row > 1 else "")
-        values = [v for trace in traces for v in (trace.y or ()) if v is not None]
+        axis = "yaxis" + (str(index) if index > 1 else "")
+        values = list(_values(traces))
         limits = [0, upper]
         if values:
             lo, hi = min(values), max(values)
             pad = max((hi - lo) * 0.05, upper * 0.001)
             limits = [lo - pad, hi + pad]
-        fig.update_yaxes(range=limits, row=row, col=1)
+        fig.update_yaxes(range=limits, row=row, col=col)
         menus.append(dict(
             type="buttons", direction="right", showactive=False,
-            x=1, xanchor="right", y=fig.layout[axis].domain[1], yanchor="bottom",
+            x=fig.get_subplot(row, col).xaxis.domain[1], xanchor="right", y=fig.layout[axis].domain[1], yanchor="bottom",
             pad=dict(b=24),
             buttons=[
                 dict(label="Fit to data", method="relayout", args=[{axis + ".range": limits}]),
@@ -274,7 +295,7 @@ def _layout(exp, panels, stops, peaks, missing, partial):
         title=title,
         margin=dict(t=130, b=bottom),
         title_y=1, title_yanchor="top", title_pad_t=8,
-        boxmode="group",
+        boxmode="overlay" if exp.type == "coverage_with_filter" else "group",
         barmode="overlay" if exp.type in ("score_per_measure", "measure_per_set") else "group",
         height=inner_height + 130 + bottom,
         showlegend=exp.type != "score_per_measure",
@@ -301,8 +322,9 @@ def render(experiment, results_dir: Path, output_dir: Path):
         auto_open=False,
     )
     preview = output_dir / f"{experiment.id}.svg"
-    if any(y is not None for trace in figure.data for y in (trace.y or ())):
+    if next(_values(figure.data), None) is not None:
         # to_image finishes the browser export before replacing an existing preview.
-        preview.write_bytes(figure.to_image(format="svg"))
+        width = 1200 if experiment.type.startswith("coverage_") else None
+        preview.write_bytes(figure.to_image(format="svg", width=width))
     else:
         preview.unlink(missing_ok=True)
