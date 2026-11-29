@@ -59,6 +59,38 @@ def validate_payload(experiment, column, data):
         for budget in BUDGET_PCTS:
             for scorer in experiment.scorers:
                 score(data[str(budget)]["measures"][scorer])
+    elif kind == "issues_after_filter_fast":
+        from .coverage_with_filter import FILTER_DRAWS
+        from .issues_after_filter_fast import ANALYZERS, METRICS, SETS
+
+        for tool, _, _ in ANALYZERS:
+            if len(data[tool]) != FILTER_DRAWS:
+                raise ValueError("invalid issue draw count")
+            for draw in data[tool]:
+                # Historical FAST checkpoints only recorded the 50% budget.
+                categories = SETS if {"25%", "75%"} & draw.keys() else ("Original", "50%", "Line adequate", "MC/DC adequate")
+                for category in categories:
+                    row = draw[category]
+                    if any(type(row[k]) is not int or row[k] < 0 for k, _ in METRICS):
+                        raise ValueError("invalid issue count")
+                    if row["unique"] > row["total"]:
+                        raise ValueError("unique issues exceed total matches")
+    elif kind.startswith("issues_after_filter_panhard_"):
+        from .instrumented_analyzers import ANALYZERS
+
+        steps, stop = data["steps"], data["stop_count"]
+        if steps is None and stop is None:
+            return
+        if not steps or type(stop) is not int or stop not in [s["remaining_count"] for s in steps]:
+            raise ValueError("invalid Panhard stop count")
+        for step in steps:
+            if not all(math.isfinite(step[k]) for k in ("score", "residual")):
+                raise ValueError("invalid Panhard measurement")
+            for tool, _, _ in ANALYZERS:
+                counts = step["issues"][tool]
+                if (any(type(counts[k]) is not int or counts[k] < 0 for k in ("files", "total", "unique"))
+                        or counts["files"] != step["remaining_count"] or counts["unique"] > counts["total"]):
+                    raise ValueError("invalid issue counts")
     elif kind == "coverage_with_filter":
         from .coverage_with_filter import BUDGET_PERCENTS, PLOT_ROWS
 

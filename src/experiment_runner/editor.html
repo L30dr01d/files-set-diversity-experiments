@@ -149,7 +149,7 @@
       clusters = [],
       active = 0;
     const entry = () => config.experiments[index];
-    const coverage = () => el("type").value.startsWith("coverage_");
+    const coverage = () => (el("type").value.startsWith("coverage_") || el("type").value.startsWith("issues_after_filter_"));
     const fast = () => el("type").value === "score_for_fastr";
     function options(node, values) {
       node.replaceChildren(...values.map((v) => new Option(v, v)));

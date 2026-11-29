@@ -94,7 +94,7 @@ def test_two_file_dataset_shows_diversity_and_residual():
         lines = {line.get_label(): line for line in fig.axes[0].lines}
         assert list(lines["Residual"].get_ydata()) == [-0.5]
         assert lines["Residual"].get_linestyle() == ":"
-        for label in ("Maximum residual", "Filter stop"):
+        for label in ("Maximum Panhard + residual", "Filter stop"):
             assert list(lines[label].get_xdata()) == [2, 2]
     finally:
         plt.close(fig)

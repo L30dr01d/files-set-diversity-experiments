@@ -39,6 +39,7 @@ name = "ci-experiments"
 version = "0.0.0"
 source = { editable = "." }
 dependencies = [
+    { name = "cwm" },
     { name = "fast-filter" },
     { name = "kaleido" },
     { name = "levassor-measure" },
@@ -61,6 +62,7 @@ fastr = [
 
 [package.metadata]
 requires-dist = [
+    { name = "cwm", git = "https://github.com/DepTyCheck/cwm?rev=febe1701aefc22c93eddd419a3cc1746b35a6cdc" },
     { name = "fast-filter", editable = "tools/fast-filter" },
     { name = "fast-filter", extras = ["fastr"], marker = "extra == 'fastr'", editable = "tools/fast-filter" },
     { name = "kaleido", specifier = ">=1,<2" },
@@ -264,6 +266,11 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/d8/b1/bc774d9d200cfc4f073bba78b1bb1cb3b55bf1c8c345eae41fc2db510459/contourpy-1.4.0-cp315-cp315t-win_amd64.whl", hash = "sha256:de503609fdb71f597634ca64fb4bd2f13d27c97f140e912b1e8ed93544840df0", size = 262450, upload-time = "2026-09-11T19:04:49.502Z" },
     { url = "https://files.pythonhosted.org/packages/54/bf/eb4ff492e1c3d027617b5a20e4e6d63a035b41b8cf77a95950159556a3a5/contourpy-1.4.0-cp315-cp315t-win_arm64.whl", hash = "sha256:78ed5c5f962b3e156109f0531b174a65ba80d13cc681a70227b12524c162e184", size = 587064, upload-time = "2026-09-11T19:04:51.148Z" },
 ]
+
+[[package]]
+name = "cwm"
+version = "1.0.0"
+source = { git = "https://github.com/DepTyCheck/cwm?rev=febe1701aefc22c93eddd419a3cc1746b35a6cdc#febe1701aefc22c93eddd419a3cc1746b35a6cdc" }
 
 [[package]]
 name = "cycler"

@@ -172,7 +172,7 @@ def test_panhard_fit_includes_residual():
     )
     lo, hi = fig.layout.yaxis.range
     assert lo < 0.2 and 0.5 < hi < 0.7
-    assert [(s.name, s.x0) for s in fig.layout.shapes] == [("Maximum residual", 2), ("Filter stop", 2)]
+    assert [(s.name, s.x0) for s in fig.layout.shapes] == [("Maximum Panhard + residual", 2), ("Filter stop", 2)]
 
 
 def test_configuration_failure_fails_worker(tmp_path, monkeypatch):
@@ -199,7 +199,7 @@ def test_files_kept_ranges_use_percentages():
     }
     fig = build_figure(exp, {("data", "coverage"): data})
     assert len(fig.layout.updatemenus) == 7
-    assert fig.layout.xaxis7.domain == (0, 1)
+    assert fig.layout.xaxis7.domain == fig.layout.xaxis3.domain
     box = next(t for t in fig.data if t.x == ("Line",))
     assert (box.lowerfence, box.mean, box.upperfence) == ((40,), (42.5,), (45,))
     axis = next(key for key in fig.layout if key.startswith("yaxis")
@@ -238,13 +238,14 @@ def test_coverage_residual_peak_and_analyzer_colors():
     entry = ordinary()
     entry.update(type="coverage_with_filter_panhard_rni", runtime_clusters=[{"datasets": ["a"]}])
     exp = parse_config(dict(experiments=[entry]))[0]
-    steps = [dict(remaining_count=n, score=.5, residual=r,
+    steps = [dict(remaining_count=n, score=(1 if n == 8 else .5), residual=r,
                   coverage={t: dict(line=75, mcdc=50) for t in ("iverilog", "verilator")})
              for n, r in [(8, -.1), (6, .3), (4, .3)]]
     fig = build_figure(exp, {(d, "coverage"): dict(stop_count=8, steps=steps) for d in ("a", "b")})
     residuals = [t for t in fig.data if t.name == "Residual"]
     assert [t.showlegend for t in residuals] == [True, False]
-    assert [(s.x0, s.name) for s in fig.layout.shapes[:2]] == [(6, "Maximum residual"), (8, "Filter stop")]
+    assert [(s.x0, s.name) for s in fig.layout.shapes[:2]] == [(8, "Maximum Panhard + residual"), (8, "Filter stop")]
+    assert len([s for s in fig.layout.shapes if s.name == "Maximum Panhard + residual"]) == 10
     assert {t.name: t.marker.color for t in fig.data if t.type == "bar"} == {
         "Icarus": "#1f77b4", "Verilator": "#ff7f0e",
     }

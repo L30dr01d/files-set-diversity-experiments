@@ -42,7 +42,7 @@ def plot_coverage_bars(results: dict, experiment: Experiment, dataset_size: int)
             adequate = metric == "joint"
             if tool == "both" and not adequate:
                 continue
-            ax = fig.add_subplot(grid[row, :] if tool == "both" else grid[row, col])
+            ax = fig.add_subplot(grid[row, col])
             if adequate:
                 samples = [[100 * n / dataset_size for n in results["adequacy"][tool][goal]
                             if dataset_size] for goal, _ in GOALS]
@@ -79,6 +79,11 @@ def _default_reduce(files_dir: Path, algo: str, percent: float) -> list[str]:
 
 
 def _default_adequate(suite_path: Path, whitebox_path: Path) -> list[int]:
+    # A singleton goal with hits has one solution; FAST-R projects it to zero dimensions.
+    with suite_path.open() as stream:
+        next(stream)
+        if next(stream, None) is None:
+            return [1]
     import fastr_adequate
 
     selected = fastr_adequate.fastPlusPlus(str(suite_path), str(whitebox_path))[3]
@@ -114,6 +119,32 @@ def _tokens(path: Path | None, goal: str, prefix: str) -> Iterator[str]:
                 yield token[:1] + prefix + token[1:]
 
 
+def adequate_draws(paths, sources, goal, adequate_fn, directory):
+    directory.mkdir(parents=True, exist_ok=True)
+    suite = directory / "suite.txt"
+    whitebox = directory / "whitebox.txt"
+    write_suite_file(list(paths), suite)
+    has_hits = False
+    with whitebox.open("w", encoding="utf-8") as output:
+        for per_file in zip(*sources.values(), strict=True):
+            groups = (
+                _tokens(path, goal, f"{name}:" if len(sources) > 1 else "")
+                for name, path in zip(sources, per_file, strict=True)
+            )
+            separator = ""
+            for token in merge(*groups):
+                output.write(separator + token)
+                separator = " "
+                has_hits = True
+            output.write("\n")
+    for _ in range(FILTER_DRAWS):
+        selected = adequate_fn(suite, whitebox) if has_hits else []
+        for tc_id in selected:
+            if not 1 <= int(tc_id) <= len(paths):
+                raise ValueError(f"selection id {tc_id} out of range")
+        yield [paths[int(tc_id) - 1] for tc_id in selected]
+
+
 def _adequate_counts(
     paths: Sequence[Path],
     stored: Mapping[str, Sequence[Path | None]],
@@ -125,32 +156,8 @@ def _adequate_counts(
         sources = stored if tool == "both" else {tool: stored[tool]}
         counts[tool] = {}
         for goal in ("line", "mcdc", "joint"):
-            directory = work / tool / goal
-            directory.mkdir(parents=True, exist_ok=True)
-            suite = directory / "suite.txt"
-            whitebox = directory / "whitebox.txt"
-            write_suite_file(list(paths), suite)
-            has_hits = False
-            with whitebox.open("w", encoding="utf-8") as output:
-                for per_file in zip(*sources.values(), strict=True):
-                    groups = (
-                        _tokens(path, goal, f"{name}:" if tool == "both" else "")
-                        for name, path in zip(sources, per_file, strict=True)
-                    )
-                    separator = ""
-                    for token in merge(*groups):
-                        output.write(separator + token)
-                        separator = " "
-                        has_hits = True
-                    output.write("\n")
-            draws = []
-            for _ in range(FILTER_DRAWS):
-                selected = adequate_fn(suite, whitebox) if has_hits else []
-                for tc_id in selected:
-                    if not 1 <= int(tc_id) <= len(paths):
-                        raise ValueError(f"selection id {tc_id} out of range")
-                draws.append(len(selected))
-            counts[tool][goal] = draws
+            draws = adequate_draws(paths, sources, goal, adequate_fn, work / tool / goal)
+            counts[tool][goal] = [len(draw) for draw in draws]
     return counts
 
 

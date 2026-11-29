@@ -13,10 +13,19 @@ from .score_for_fastr import BUDGET_PCTS
 from .score_for_panhard import PANHARD
 
 
-def _add_residual(panel, x, residuals):
+# Issue panels put the combined count first, followed by the analyzer columns.
+ISSUE_COLUMNS = (PLOT_ROWS[-1], *PLOT_ROWS[:-1])
+ISSUE_METRICS = (("total", "Total matches"), ("unique", "Distinct IDs"))
+
+
+def _issue_tools(tool):
+    return [t for t, _, _ in PLOT_ROWS[:-1]] if tool == "both" else [tool]
+
+
+def _add_residual(panel, x, residuals, scores):
     panel.append(go.Scatter(x=x, y=residuals, name="Residual", mode="lines+markers",
                             line=dict(color=RESIDUAL_COLOR, dash="dot")))
-    return peak_position(x, residuals)
+    return peak_position(x, residuals, scores)
 
 
 def _coverage_box(values, category, analyzer, color):
@@ -81,6 +90,39 @@ def build_figure(exp, cells):
                         mode="lines+markers",
                     )
                 )
+        elif exp.type == "issues_after_filter_fast":
+            from .issues_after_filter_fast import SETS
+
+            for metric, title in (*ISSUE_METRICS, ("files", "Files retained")):
+                for tool, label, color in ISSUE_COLUMNS:
+                    if metric == "files" and tool == "both":
+                        continue
+                    issue_tools = _issue_tools(tool)
+                    draws = list(zip(*(data.get(t, []) for t in issue_tools), strict=True))
+                    upper = max((sum(d["Original"][metric] for d in group) for group in draws), default=1)
+                    panel = panels[f"{dataset} · {label} · {title}", title, max(1, upper)]
+                    for category in SETS:
+                        values = [sum(d[category][metric] for d in group) for group in draws
+                                  if all(category in d for d in group)]
+                        panel.append(_coverage_box(values, category, label, color))
+        elif exp.type.startswith("issues_after_filter_panhard"):
+            steps = data.get("steps") or []
+            missing += int(payload is not None and not steps)
+            x = [step["remaining_count"] for step in steps]
+            scores = [step["score"] for step in steps]
+            key = (f"{dataset} · Panhard diversity", "Diversity", 1)
+            panels[key].append(go.Scatter(x=x, y=scores, name="Panhard", line_color=colors[PANHARD]))
+            peak = _add_residual(panels[key], x, [step["residual"] for step in steps], scores)
+            peaks[key] = peak
+            stops[key] = data.get("stop_count")
+            for metric, title in ISSUE_METRICS:
+                for tool, label, color in ISSUE_COLUMNS:
+                    issue_tools = _issue_tools(tool)
+                    values = [sum(step["issues"][t][metric] for t in issue_tools) for step in steps]
+                    key = (f"{dataset} · {label} · {title}", title, max([1, *values]))
+                    panels[key].append(go.Scatter(x=x, y=values, name=label, line_color=color))
+                    peaks[key] = peak
+                    stops[key] = data.get("stop_count")
         elif exp.type == "coverage_with_filter":
             for analyzer, label, color in PLOT_ROWS:
                 if analyzer != "both":
@@ -109,13 +151,15 @@ def build_figure(exp, cells):
                 )
             )
             stops[key] = data.get("stop_count")
-            peaks[key] = _add_residual(panels[key], x, [s["residual"] for s in steps])
+            peak = peaks[key] = _add_residual(panels[key], x, [s["residual"] for s in steps],
+                                       [s["score"] for s in steps])
             for metric in ("line", "mcdc"):
                 for analyzer, label, color in PLOT_ROWS:
                     if analyzer != "both":
                         title = "Line" if metric == "line" else "MC/DC"
                         key = (f"{dataset} · {label} · {title}", "Coverage (%)", 100)
                         stops[key] = data.get("stop_count")
+                        peaks[key] = peak
                         panels[key].append(
                             go.Bar(
                                 x=x,
@@ -186,7 +230,8 @@ def build_figure(exp, cells):
                             )
                         )
                         if tool == PANHARD:
-                            peaks[key] = _add_residual(panel, x, [m["residual"] for m in measures])
+                            peaks[key] = _add_residual(panel, x, [m["residual"] for m in measures],
+                                                       [m["value"] for m in measures])
                 if not random:
                     stops[key] = data["stop_count"]
             for tool, counts in groups.items():
@@ -210,7 +255,11 @@ def _values(traces):
 
 def _layout(exp, panels, stops, peaks, missing, partial):
     if exp.type == "coverage_with_filter":
-        block = [[{}, {}, {}], [{}, {}, {}], [{"colspan": 3}, None, None]]
+        block = [[{}, {}, {}], [{}, {}, {}], [None, None, {}]]
+    elif exp.type == "issues_after_filter_fast":
+        block = [[{}, {}, {}], [{}, {}, {}], [None, {}, {}]]
+    elif exp.type.startswith("issues_after_filter_panhard"):
+        block = [[{"colspan": 3}, None, None], [{}, {}, {}], [{}, {}, {}]]
     elif exp.type.startswith("coverage_with_filter_panhard"):
         block = [[{"colspan": 2}, None], [{}, {}], [{}, {}]]
     else:
@@ -252,7 +301,7 @@ def _layout(exp, panels, stops, peaks, missing, partial):
             xlabel = "Budget (% of original suite)"
         elif exp.type == "score_for_random_filter":
             xlabel = "Remaining files (% · count · sample size)"
-        elif exp.type.startswith(("score_for_panhard", "coverage_with_filter_panhard")):
+        elif exp.type.startswith(("score_for_panhard", "coverage_with_filter_panhard", "issues_after_filter_panhard")):
             xlabel = "Remaining file count"
             fig.update_xaxes(autorange="reversed", row=row, col=col)
         else:
@@ -263,7 +312,7 @@ def _layout(exp, panels, stops, peaks, missing, partial):
             fig.update_xaxes(tickangle=-45, row=row, col=col)
         fig.update_xaxes(title_text=xlabel, automargin=True, row=row, col=col)
         for name, position, color, dash, width in (
-            ("Maximum residual", peaks.get(key), RESIDUAL_COLOR, "solid", 4),
+            ("Maximum Panhard + residual", peaks.get(key), RESIDUAL_COLOR, "solid", 4),
             ("Filter stop", stops.get(key), "#333333", "dash", 2),
         ):
             if position is not None:
@@ -277,6 +326,10 @@ def _layout(exp, panels, stops, peaks, missing, partial):
         if values:
             lo, hi = min(values), max(values)
             pad = max((hi - lo) * 0.05, upper * 0.001)
+            if exp.type == "issues_after_filter_fast":
+                pad = max(0.5, pad)
+                if upper <= 10 and hi - lo < 6:
+                    fig.update_yaxes(dtick=1, row=row, col=col)
             limits = [lo - pad, hi + pad]
         fig.update_yaxes(range=limits, row=row, col=col)
         menus.append(dict(
@@ -285,7 +338,7 @@ def _layout(exp, panels, stops, peaks, missing, partial):
             pad=dict(b=24),
             buttons=[
                 dict(label="Fit to data", method="relayout", args=[{axis + ".range": limits}]),
-                dict(label="Full range", method="relayout", args=[{axis + ".range": [0, upper]}]),
+                dict(label="Fit to scale", method="relayout", args=[{axis + ".range": [0, upper]}]),
             ],
         ))
     title = f"{exp.title} · {missing} missing executions"
@@ -295,7 +348,7 @@ def _layout(exp, panels, stops, peaks, missing, partial):
         title=title,
         margin=dict(t=130, b=bottom),
         title_y=1, title_yanchor="top", title_pad_t=8,
-        boxmode="overlay" if exp.type == "coverage_with_filter" else "group",
+        boxmode="overlay" if exp.type in ("coverage_with_filter", "issues_after_filter_fast") else "group",
         barmode="overlay" if exp.type in ("score_per_measure", "measure_per_set") else "group",
         height=inner_height + 130 + bottom,
         showlegend=exp.type != "score_per_measure",
@@ -324,7 +377,7 @@ def render(experiment, results_dir: Path, output_dir: Path):
     preview = output_dir / f"{experiment.id}.svg"
     if next(_values(figure.data), None) is not None:
         # to_image finishes the browser export before replacing an existing preview.
-        width = 1200 if experiment.type.startswith("coverage_") else None
+        width = 1200 if experiment.type.startswith(("coverage_", "issues_after_filter_")) else None
         preview.write_bytes(figure.to_image(format="svg", width=width))
     else:
         preview.unlink(missing_ok=True)

@@ -20,6 +20,7 @@ dependencies = [
     "panhard-measure",
     "panhard-filter",
     "kaleido>=1,<2",
+    "cwm",
 ]
 
 [project.optional-dependencies]
@@ -41,10 +42,11 @@ fast-filter = { workspace = true }
 random-filter = { workspace = true }
 panhard-measure = { workspace = true }
 panhard-filter = { workspace = true }
+cwm = { git = "https://github.com/DepTyCheck/cwm", rev = "febe1701aefc22c93eddd419a3cc1746b35a6cdc" }
 
 [tool.pytest.ini_options]
 addopts = "--import-mode=importlib"
 testpaths = ["tests", "tools", "spreadem/tests"]
 
 [tool.setuptools.package-data]
-experiment_runner = ["editor.html"]
+experiment_runner = ["editor.html", "issue_rules.json"]

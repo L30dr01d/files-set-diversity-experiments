@@ -14,15 +14,17 @@ def tool_color(name: str, index: int) -> str:
 RESIDUAL_COLOR = "#9467bd"
 
 
-def peak_position(positions, residuals):
-    valid = (i for i, value in enumerate(residuals) if value is not None)
-    peak = max(valid, key=residuals.__getitem__, default=None)
+def peak_position(positions, residuals, scores):
+    pairs = zip(residuals, scores, strict=True)
+    valid = ((i, r + s) for i, (r, s) in enumerate(pairs) if r is not None and s is not None)
+    peak, _ = max(valid, key=lambda pair: pair[1], default=(None, None))
     return positions[peak] if peak is not None else None
 
 
-def plot_residual(ax, positions, residuals):
+def plot_residual(ax, positions, residuals, scores):
     ax.plot(positions, residuals, color=RESIDUAL_COLOR, linestyle=":", marker=".",
             label="Residual")
-    peak = peak_position(positions, residuals)
+    peak = peak_position(positions, residuals, scores)
     if peak is not None:
-        ax.axvline(peak, color=RESIDUAL_COLOR, linewidth=4, label="Maximum residual")
+        ax.axvline(peak, color=RESIDUAL_COLOR, linewidth=4, label="Maximum Panhard + residual")
+    return peak

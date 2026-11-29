@@ -11,7 +11,7 @@ from experiment_runner.instrumented_analyzers import (
     default_run_set,
     ensure_analyzers,
 )
-from experiment_runner.plotting import plot_residual, tool_color
+from experiment_runner.plotting import RESIDUAL_COLOR, plot_residual, tool_color
 from experiment_runner.paths import dataset_dir
 from experiment_runner.score_for_fastr import list_basenames
 from experiment_runner.score_for_panhard import FilterFn, timed_panhard_filter
@@ -112,8 +112,10 @@ def plot_panhard_coverage(results: dict, experiment: Experiment) -> Figure:
         scores = [step["score"] for step in steps]
         diversity.plot(counts, scores, marker="o", color=tool_color("panhard-measure", 0),
                        label="Panhard diversity")
-        plot_residual(diversity, counts, [step["residual"] for step in steps])
+        peak = plot_residual(diversity, counts, [step["residual"] for step in steps], scores)
         for ax, tool, color, metric in panels:
+            if peak is not None:
+                ax.axvline(peak, color=RESIDUAL_COLOR, linewidth=4, label="Maximum Panhard + residual")
             ax.bar(counts, [step["coverage"][tool][metric] for step in steps], color=color)
         for axis in [diversity, *(ax for ax, *_ in panels)]:
             axis.axvline(
