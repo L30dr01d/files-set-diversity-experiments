@@ -94,6 +94,11 @@ test('Astro builds an SVG gallery, full plot pages, and downloads at root and re
     const interactiveBuild = build('/ci-experiments/');
     assert.equal(interactiveBuild.status, 0, interactiveBuild.stdout + interactiveBuild.stderr);
     const interactivePage = await readFile(join(root, 'dist', 'experiments', 'z_last', 'index.html'), 'utf8');
+    const actionRow = interactivePage.match(/<nav[^>]*aria-label="Download plot"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? '';
+    assert.match(actionRow, />Open raw<\/a>/);
+    assert.deepEqual(elements(actionRow, 'button').map(button => button['data-export']), ['png', 'svg']);
+    const interactiveIndex = await readFile(join(root, 'dist', 'index.html'), 'utf8');
+    assert.ok(elements(interactiveIndex, 'img').some(img => img.src === '/ci-experiments/plots/z_last.svg'));
     assert.equal(elements(interactivePage, 'iframe')[0].src, '/ci-experiments/plots/z_last.html');
     assert.deepEqual(elements(interactivePage, 'button').filter(b => b['data-export'])
       .map(b => b['data-export']), ['png', 'svg']);

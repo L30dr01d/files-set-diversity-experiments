@@ -8,7 +8,7 @@ from pathlib import Path
 from experiment_runner.config import Experiment
 from experiment_runner.results import subset_digest
 from experiment_runner.paths import dataset_dir, load_score
-from experiment_runner.plotting import tool_color
+from experiment_runner.plotting import plot_residual, tool_color
 from experiment_runner.score_for_fastr import list_basenames, stage_kept
 from experiment_runner.score_per_measure import ScoreFn, measure_dataset
 from experiment_runner.timeout import SCORE_TIMEOUT_SECONDS, call_timed
@@ -175,13 +175,7 @@ def plot_panhard_grid(results: dict, experiment: Experiment):
             color = tool_color(tool, i)
             if tool == PANHARD:
                 residuals = [step["measures"][tool]["residual"] for step in steps]
-                ax.fill_between(
-                    positions,
-                    [value - abs(residual) for value, residual in zip(ys, residuals)],
-                    [value + abs(residual) for value, residual in zip(ys, residuals)],
-                    color=color,
-                    alpha=0.2,
-                )
+                plot_residual(ax, positions, residuals)
             ax.plot(
                 positions,
                 ys,
@@ -192,7 +186,7 @@ def plot_panhard_grid(results: dict, experiment: Experiment):
         counts = [int(step["remaining_count"]) for step in steps]
         stop = payload.get("stop_count")
         if stop in counts:
-            ax.axvline(counts.index(int(stop)), color="black", linestyle="--", label="panhard stop")
+            ax.axvline(counts.index(int(stop)), color="black", linestyle="--", label="Filter stop")
         ax.set_xticks(positions, labels)
         ax.legend(fontsize=8)
         ax.grid(axis="y", alpha=0.3)

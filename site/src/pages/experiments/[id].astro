@@ -20,8 +20,8 @@ const base = import.meta.env.BASE_URL;
   <header>
     <a class="back-link" href={base}>← Experiments</a>
     <h1>{title}</h1>
-    {!disable_reason && hasHtml && <a href={`${base}plots/${id}.html`}>Open interactive figure</a>}
     {hasHtml && !disable_reason ? <nav aria-label="Download plot">
+      <a href={`${base}plots/${id}.html`}>Open raw</a>
       {(['png', 'svg'] as const).map(format => <button type="button" data-export={format} disabled aria-label={`Download ${format.toUpperCase()}`}><DownloadIcon /> {format.toUpperCase()}</button>)}
       <output data-export-error aria-live="polite"></output>
     </nav> : <nav aria-label="Download plot">

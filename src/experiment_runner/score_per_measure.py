@@ -8,6 +8,7 @@ from pathlib import Path
 
 from experiment_runner.config import Experiment
 from experiment_runner.paths import dataset_dir, load_score
+from experiment_runner.plotting import tool_color
 from experiment_runner.timeout import SCORE_TIMEOUT_SECONDS, call_score_with_memory
 
 ScoreFn = Callable[[Path], float]
@@ -131,7 +132,7 @@ def plot_scores(results: dict, experiment: Experiment):
     n_datasets = len(labels)
     n_tools = len(tools)
     panel_w = max(5.0, 0.9 * n_datasets)
-    panel_h = max(5.0, 4.5 + 0.12 * n_datasets)
+    panel_h = max(5.0, 4.5 + 0.12 * n_datasets, 3.5 + max(map(len, labels)) * 0.055)
     fig, axes = plt.subplots(
         1,
         n_tools,
@@ -140,11 +141,9 @@ def plot_scores(results: dict, experiment: Experiment):
         constrained_layout=True,
     )
     fig.suptitle(experiment.title)
-    colors = [f"C{i}" for i in range(len(labels))]
-    for ax, tool in zip(axes[0], tools):
+    for i, (ax, tool) in enumerate(zip(axes[0], tools)):
         xs: list[float] = []
         ys: list[float] = []
-        point_colors: list[str] = []
         for x, label in enumerate(labels):
             value = results[label][tool]["value"]
             if value is None:
@@ -159,7 +158,6 @@ def plot_scores(results: dict, experiment: Experiment):
                 continue
             xs.append(float(x))
             ys.append(float(value))
-            point_colors.append(colors[x])
             ax.annotate(
                 f"{float(value):.6f}",
                 (x, value),
@@ -169,7 +167,7 @@ def plot_scores(results: dict, experiment: Experiment):
                 fontsize=9,
             )
         if xs:
-            ax.scatter(xs, ys, c=point_colors, s=70, zorder=3)
+            ax.bar(xs, ys, color=tool_color(tool, i), zorder=3)
         ax.set_xticks(
             range(len(labels)),
             labels,

@@ -79,7 +79,7 @@ const { title, viewer = false } = Astro.props;
     .viewer { padding: .75rem; }
     .viewer header { grid-template-columns: minmax(0, 1fr) auto; gap: .75rem; padding: .75rem; }
     .viewer h1 { grid-column: 1 / -1; grid-row: 2; }
-    .viewer nav { justify-self: end; }
+    .viewer nav { grid-column: 1 / -1; }
     .plot { padding: .5rem; }
   }
 </style>

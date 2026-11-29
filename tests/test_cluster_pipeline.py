@@ -81,12 +81,17 @@ def test_split_partial_and_local(tmp_path, monkeypatch):
     ] == 0
     run("aggregate", "--results-dir", results, "--output-dir", tmp_path / "partial")
     assert (tmp_path / "partial/demo.html").is_file()
+    from xml.etree import ElementTree
+    svg = ElementTree.parse(tmp_path / "partial/demo.svg")
+    assert "Demo" in "".join(svg.getroot().itertext())
     run("worker", "demo--2", "--results-dir", results)
     preview = (results / "demo--2.html").read_text()
     assert "second-measure" in preview and "first-measure" not in preview
     assert "0 missing executions" in preview
     figure = build_figure(exp, collect_cells(exp, results))
     assert figure.layout.updatemenus[0].buttons[1].args[0]["yaxis.range"] == [0, 1]
+    assert figure.data[0].text == "0" and not figure.data[1].text
+    assert all(t.type == "bar" for t in figure.data)
     assert [list(t.y) for t in figure.data] == [[0], [None], [0]]
     assert calls == [
         ("a", "first-measure"),
@@ -166,7 +171,8 @@ def test_panhard_fit_includes_residual():
         exp, {("a", "first-measure"): {"steps": [step], "stop_count": 2}}
     )
     lo, hi = fig.layout.yaxis.range
-    assert lo <= 0.3 and hi >= 0.7
+    assert lo < 0.2 and 0.5 < hi < 0.7
+    assert [(s.name, s.x0) for s in fig.layout.shapes] == [("Maximum residual", 2), ("Filter stop", 2)]
 
 
 def test_configuration_failure_fails_worker(tmp_path, monkeypatch):
@@ -194,6 +200,64 @@ def test_files_kept_ranges_use_percentages():
     fig = build_figure(exp, {("data", "coverage"): data})
     axis = next(key for key in fig.layout if key.startswith("yaxis")
                 and fig.layout[key].title.text == "Files kept (%)")
-    fit, full = fig.layout.updatemenus[0].buttons
+    menus = fig.layout.updatemenus
+    assert all(len(menu.buttons[0].args[0]) == 1 for menu in menus)
+    fit, full = next(menu.buttons for menu in menus if axis + ".range" in menu.buttons[0].args[0])
     assert full.args[0][axis + ".range"] == [0, 100]
     assert fit.args[0][axis + ".range"] == [39.75, 45.25]
+
+def test_long_labels_get_extra_space_between_panels():
+    exp = parse_config(dict(experiments=[ordinary()]))[0]
+    def figure(dataset):
+        return build_figure(exp, {(dataset, tool): {"value": 0} for tool in exp.tools})
+    short = figure("a")
+    label = "024_algos_15_tasks_1_variants_15"
+    long = figure(label)
+    assert long.layout.height > short.layout.height
+    assert long.data[0].x == (label,)
+    assert long.layout.barmode == "overlay"
+    assert len(long.layout.updatemenus) == 2
+    assert long.layout.updatemenus[1].buttons[1].args == ({"yaxis2.range": [0, 1]},)
+
+def test_random_filter_measure_can_be_outside_cluster_tools():
+    entry = ordinary()
+    entry.update(type="score_for_random_filter", filter_tool="levassor-measure")
+    exp = parse_config(dict(experiments=[entry]))[0]
+    step = dict(remaining_count=1, remaining_pct=100, measures={
+        tool: {"value": 0.5} for tool in ("levassor-measure", "first-measure")
+    })
+    fig = build_figure(exp, {("a", "first-measure"): {"runs": [{"steps": [step]}]}})
+    assert fig.data[0].marker.color == "#ff7f0e"
+
+
+def test_coverage_residual_peak_and_analyzer_colors():
+    entry = ordinary()
+    entry.update(type="coverage_with_filter_panhard_rni", runtime_clusters=[{"datasets": ["a"]}])
+    exp = parse_config(dict(experiments=[entry]))[0]
+    steps = [dict(remaining_count=n, score=.5, residual=r,
+                  coverage={t: dict(line=75, mcdc=50) for t in ("iverilog", "verilator")})
+             for n, r in [(8, -.1), (6, .3), (4, .3)]]
+    fig = build_figure(exp, {(d, "coverage"): dict(stop_count=8, steps=steps) for d in ("a", "b")})
+    residuals = [t for t in fig.data if t.name == "Residual"]
+    assert [t.showlegend for t in residuals] == [True, False]
+    assert [(s.x0, s.name) for s in fig.layout.shapes[:2]] == [(6, "Maximum residual"), (8, "Filter stop")]
+    assert {t.name: t.marker.color for t in fig.data if t.type == "bar"} == {
+        "Icarus": "#1f77b4", "Verilator": "#ff7f0e",
+    }
+
+
+def test_aggregate_removes_empty_preview_and_surfaces_export_error(tmp_path, monkeypatch):
+    from experiment_runner import plotly_figures
+    from plotly.graph_objects import Figure
+
+    exp = parse_config(dict(experiments=[ordinary()]))[0]
+    preview = tmp_path / "demo.svg"
+    preview.write_text("stale")
+    plotly_figures.render(exp, tmp_path, tmp_path)
+    assert not preview.exists()
+    monkeypatch.setattr(plotly_figures, "collect_cells", lambda *_: {("a", "first-measure"): {"value": 0}})
+    def fail_export(*args, **kwargs):
+        raise RuntimeError("export failed")
+    monkeypatch.setattr(Figure, "to_image", fail_export)
+    with pytest.raises(RuntimeError, match="export failed"):
+        plotly_figures.render(exp, tmp_path, tmp_path)
