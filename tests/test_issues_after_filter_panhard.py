@@ -26,7 +26,7 @@ def test_deterministic_issue_trace(tmp_path, monkeypatch, ranking):
         return {p: ["same"] * (i + 1) for i, p in enumerate(paths)}
 
     monkeypatch.setattr("experiment_runner.score_for_panhard.call_timed", lambda fn, args, **kw: fn(*args))
-    exp = Experiment("issues", "issues_after_filter_panhard_" + ranking, "Issues", ("suite",), ())
+    exp = Experiment("issues", "issues_after_filter_panhard", "Issues", ("suite",), (), options={"ranking": ranking})
     data = run_issues_after_filter_panhard(exp, tmp_path, output_dir=tmp_path,
                                            match_fn=matches, filter_fn=filter_once)
     assert calls == [(True, ranking)]
@@ -42,6 +42,6 @@ def test_deterministic_issue_trace(tmp_path, monkeypatch, ranking):
     assert all([button.label for button in menu.buttons] == ["Fit to data", "Fit to scale"]
                for menu in fig.layout.updatemenus)
     assert {shape.x0 for shape in fig.layout.shapes if shape.name.startswith("Maximum")} == {3}
-    assert {shape.x0 for shape in fig.layout.shapes if shape.name == "Filter stop"} == {2}
+    assert {shape.x0 for shape in fig.layout.shapes if shape.name == "first panhard decrease"} == {2}
     empty = build_figure(exp, {("suite", "coverage"): {"steps": None, "stop_count": None}})
     assert "1 missing" in empty.layout.title.text

@@ -14,6 +14,15 @@ def tool_color(name: str, index: int) -> str:
 RESIDUAL_COLOR = "#9467bd"
 
 
+def first_decrease_position(positions, values):
+    previous = None
+    for position, value in zip(positions, values, strict=True):
+        if previous is not None and value is not None and value < previous:
+            return position
+        previous = value
+    return None
+
+
 def peak_position(positions, residuals, scores):
     pairs = zip(residuals, scores, strict=True)
     valid = ((i, r + s) for i, (r, s) in enumerate(pairs) if r is not None and s is not None)
@@ -22,7 +31,7 @@ def peak_position(positions, residuals, scores):
 
 
 def plot_residual(ax, positions, residuals, scores):
-    ax.plot(positions, residuals, color=RESIDUAL_COLOR, linestyle=":", marker=".",
+    ax.plot(positions, residuals, color=RESIDUAL_COLOR, linestyle="--",
             label="Residual")
     peak = peak_position(positions, residuals, scores)
     if peak is not None:

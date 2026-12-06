@@ -64,17 +64,17 @@ def test_missing_json_exits_one(tmp_path: Path, capsys):
     ("measure_per_set", ["fake-measure"]),
     ("score_for_fastr", ["FAST++", "FAST-CS"]),
     ("score_for_random_filter", ["fake-measure"]),
-    ("score_for_panhard_dpi", ["fake-measure"]),
-    ("score_for_panhard_rni", ["fake-measure"]),
+    ("score_for_panhard", ["fake-measure"]),
     ("coverage_with_filter", ["coverage"]),
-    ("coverage_with_filter_panhard_dpi", ["coverage"]),
-    ("coverage_with_filter_panhard_rni", ["coverage"]),
+    ("coverage_with_filter_panhard", ["coverage"]),
 ])
 def test_whole_experiment_workers_write_common_records(tmp_path, monkeypatch, kind, columns):
     _layout(tmp_path)
     config = tmp_path / "experiments.json"
     payload = json.loads(config.read_text())
     payload["experiments"][0]["type"] = kind
+    if kind.endswith("_panhard"):
+        payload["experiments"][0]["options"] = {"ranking": "dpi"}
     config.write_text(json.dumps(payload))
     monkeypatch.setattr("experiment_runner.worker.compute_cell", lambda *args: None)
     results = tmp_path / "results"

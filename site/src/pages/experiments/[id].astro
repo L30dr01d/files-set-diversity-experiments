@@ -169,9 +169,15 @@ const base = import.meta.env.BASE_URL;
     let zoomPercent = 100;
     let dimension: string | undefined;
     const changeZoom = () => {
-      const graph = frame?.contentDocument?.querySelector<HTMLElement>('.js-plotly-plot');
+      const doc = frame?.contentDocument;
+      if (doc?.body) {
+        doc.documentElement.style.overflow = 'hidden';
+        doc.body.style.overflow = 'hidden';
+        doc.body.style.margin = '0';
+      }
+      const graph = doc?.querySelector<HTMLElement>('.js-plotly-plot');
       const width = image ? image.naturalWidth : Math.max(1100, viewport.clientWidth);
-      const height = image ? image.naturalHeight : (graph?.offsetHeight ?? 0) + 16;
+      const height = image ? image.naturalHeight : (graph?.offsetHeight ?? 0);
       if (!width || !height || (!image && !graph?.offsetHeight)) return;
       const byWidth = viewport.clientWidth / width;
       const byHeight = viewport.clientHeight / height;

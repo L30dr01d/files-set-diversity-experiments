@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-export type Experiment = { id: string; title: string; disable_reason?: string; hasHtml?: boolean; hasSvg: boolean; hasPng: boolean };
+export type Experiment = { id: string; title: string; type: string; options?: { ranking?: 'dpi' | 'rni' }; disable_reason?: string; hasHtml?: boolean; hasSvg: boolean; hasPng: boolean };
 
 export function loadExperiments(
   configFile = process.env.EXPERIMENTS_FILE || resolve('../experiments.json'),
@@ -13,10 +13,11 @@ export function loadExperiments(
   }
   const seen = new Set<string>();
   return config.experiments.map((entry: unknown) => {
-    const { id, title, disable_reason } = (entry ?? {}) as Partial<Experiment>;
+    const { id, title, type, options, disable_reason } = (entry ?? {}) as Partial<Experiment>;
     if (typeof id !== 'string' || !/^[A-Za-z0-9_-]+$/.test(id)) {
       throw new Error(`Invalid experiment id: ${id}`);
     }
+    if (typeof type !== 'string' || !type.trim()) throw new Error(`Missing experiment type for ${id}`);
     if (seen.has(id)) throw new Error(`Duplicate experiment id: ${id}`);
     seen.add(id);
     if (typeof title !== 'string' || !title.trim()) {
@@ -30,6 +31,9 @@ export function loadExperiments(
       ...(disable_reason === undefined ? {} : { disable_reason }),
       id,
       title,
+      type,
+      ...(type.endsWith('_panhard') && (options?.ranking === 'dpi' || options?.ranking === 'rni')
+        ? { options: { ranking: options.ranking } } : {}),
       ...(statSync(resolve(plotsDir, `${id}.html`), { throwIfNoEntry: false })?.isFile() ? { hasHtml: true } : {}),
       hasSvg: statSync(resolve(plotsDir, `${id}.svg`), { throwIfNoEntry: false })?.isFile() ?? false,
       hasPng: statSync(resolve(plotsDir, `${id}.png`), { throwIfNoEntry: false })?.isFile() ?? false,

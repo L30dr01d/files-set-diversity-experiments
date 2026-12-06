@@ -33,13 +33,13 @@ def compute_cell(exp, dataset, column, root, scratch):
         from .issues_after_filter_fast import run_issues_after_filter_fast
 
         return run_issues_after_filter_fast(cell, root, output_dir=scratch)
-    if exp.type.startswith("issues_after_filter_panhard_"):
+    if exp.type == "issues_after_filter_panhard":
         from .issues_after_filter_panhard import run_issues_after_filter_panhard
 
         return run_issues_after_filter_panhard(cell, root, output_dir=scratch)
     if exp.type == "coverage_with_filter":
         return run_coverage_with_filter(cell, root, **options)
-    ranking = exp.type.rsplit("_", 1)[1]
+    ranking = exp.options["ranking"]
     runner = (
         run_coverage_with_filter_panhard
         if exp.type.startswith("coverage_")

@@ -8,7 +8,7 @@ from pathlib import Path
 from experiment_runner.config import Experiment
 from experiment_runner.results import subset_digest
 from experiment_runner.paths import dataset_dir, load_score
-from experiment_runner.plotting import plot_residual, tool_color
+from experiment_runner.plotting import first_decrease_position, plot_residual, tool_color
 from experiment_runner.score_for_fastr import list_basenames, stage_kept
 from experiment_runner.score_per_measure import ScoreFn, measure_dataset
 from experiment_runner.timeout import SCORE_TIMEOUT_SECONDS, call_timed
@@ -176,6 +176,10 @@ def plot_panhard_grid(results: dict, experiment: Experiment):
             if tool == PANHARD:
                 residuals = [step["measures"][tool]["residual"] for step in steps]
                 plot_residual(ax, positions, residuals, ys)
+            if tool == "levassor-measure":
+                first = first_decrease_position(positions, ys)
+                if first is not None:
+                    ax.axvline(first, color=color, linestyle="--", label="first levassor decrease")
             ax.plot(
                 positions,
                 ys,
@@ -186,7 +190,7 @@ def plot_panhard_grid(results: dict, experiment: Experiment):
         counts = [int(step["remaining_count"]) for step in steps]
         stop = payload.get("stop_count")
         if stop in counts:
-            ax.axvline(counts.index(int(stop)), color="black", linestyle="--", label="Filter stop")
+            ax.axvline(counts.index(int(stop)), color=tool_color("panhard-measure", 0), linestyle="--", label="first panhard decrease")
         ax.set_xticks(positions, labels)
         ax.legend(fontsize=8)
         ax.grid(axis="y", alpha=0.3)

@@ -3,6 +3,7 @@ import Layout from '../layouts/Layout.astro';
 import { loadExperiments } from '../data/experiments';
 
 const experiments = loadExperiments();
+const groups = [...Map.groupBy(experiments, experiment => experiment.type)];
 const base = import.meta.env.BASE_URL;
 ---
 
@@ -14,8 +15,15 @@ const base = import.meta.env.BASE_URL;
     </div>
     <p>Latest results of {experiments.length} {experiments.length === 1 ? 'experiment' : 'experiments'}. Select a plot to view it and download the original files.</p>
   </header>
-  <section class="experiment-grid" aria-label="Experiment plots">
-    {experiments.map(({ id, title, hasHtml, hasSvg, disable_reason }) => (
+  {groups.length > 0 && <div role="tablist" aria-label="Experiment type">
+    {groups.map(([type], i) => <button type="button" role="tab" id={`tab-${i}`}
+      aria-controls={`panel-${i}`} aria-selected={i === 0 ? 'true' : 'false'} tabindex={i === 0 ? 0 : -1}>
+      {type.replaceAll('_', ' ')}
+    </button>)}
+  </div>}
+  {groups.map(([, entries], i) => <section role="tabpanel" id={`panel-${i}`} aria-labelledby={`tab-${i}`} hidden={i !== 0}>
+    <div class="experiment-grid">
+    {entries.map(({ id, title, hasHtml, hasSvg, disable_reason, options }) => (
       <a class="experiment-card" href={`${base}experiments/${id}/`}>
         <article>
           {disable_reason
@@ -25,10 +33,46 @@ const base = import.meta.env.BASE_URL;
             : hasHtml
             ? <p class="preview-placeholder">Interactive figure</p>
             : <p class="preview-placeholder">SVG preview unavailable</p>}
-          <h2>{title}</h2>
+          <h2>{title}{options?.ranking && <small>{options.ranking.toUpperCase()}</small>}</h2>
         </article>
       </a>
     ))}
-  </section>
+    </div>
+  </section>)}
   {experiments.length === 0 && <p>No experiments configured.</p>}
 </Layout>
+
+<style>
+  [role="tablist"] { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1.25rem; }
+  [role="tab"] { width: auto; margin: 0; padding: .4rem .8rem; font-size: .85rem; }
+  [aria-selected="false"] { background: transparent; color: var(--pico-primary); }
+  [role="tabpanel"][hidden] { display: none; }
+  small { display: block; margin-top: .25rem; color: var(--pico-muted-color); }
+</style>
+
+<script>
+  const tabs = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+  function select(index: number) {
+    for (const [i, tab] of tabs.entries()) {
+      const active = i === index;
+      tab.setAttribute('aria-selected', String(active));
+      tab.tabIndex = active ? 0 : -1;
+      document.getElementById(tab.getAttribute('aria-controls')!)!.hidden = !active;
+    }
+    tabs[index].focus();
+  }
+  tabs.forEach((tab, i) => {
+    tab.addEventListener('click', () => select(i));
+    tab.addEventListener('keydown', event => {
+      const targets: Record<string, number> = {
+        ArrowLeft: (i + tabs.length - 1) % tabs.length,
+        ArrowRight: (i + 1) % tabs.length,
+        Home: 0, End: tabs.length - 1,
+      };
+      if (Object.hasOwn(targets, event.key)) {
+        event.preventDefault();
+        select(targets[event.key]);
+      }
+    });
+  });
+</script>

@@ -42,7 +42,7 @@ def plot_coverage_bars(results: dict, experiment: Experiment, dataset_size: int)
             adequate = metric == "joint"
             if tool == "both" and not adequate:
                 continue
-            ax = fig.add_subplot(grid[row, col])
+            ax = fig.add_subplot(grid[col, row])
             if adequate:
                 samples = [[100 * n / dataset_size for n in results["adequacy"][tool][goal]
                             if dataset_size] for goal, _ in GOALS]

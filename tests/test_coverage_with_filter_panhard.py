@@ -7,7 +7,7 @@ def test_profiles_each_exact_subset_for_both_analyzers(tmp_path, monkeypatch):
     from experiment_runner import coverage_with_filter_panhard as module
 
     datasets = ("larger", "smaller", "timeout")
-    experiment = Experiment("sweep", "coverage_with_filter_panhard_rni", "Sweep", datasets, ())
+    experiment = Experiment("sweep", "coverage_with_filter_panhard", "Sweep", datasets, ())
     for dataset, size in zip(datasets, (4, 3, 2)):
         directory = tmp_path / "datasets" / dataset
         directory.mkdir(parents=True)
@@ -77,7 +77,7 @@ def test_two_file_dataset_shows_diversity_and_residual():
 
     from experiment_runner.coverage_with_filter_panhard import plot_panhard_coverage
 
-    experiment = Experiment("two", "coverage_with_filter_panhard_rni", "Two files", ("data",), ())
+    experiment = Experiment("two", "coverage_with_filter_panhard", "Two files", ("data",), ())
     step = {
         "remaining_count": 2,
         "score": 3.0,
@@ -93,8 +93,8 @@ def test_two_file_dataset_shows_diversity_and_residual():
         assert 50 <= fig.axes[3].get_ylim()[1] < fig.axes[1].get_ylim()[1]
         lines = {line.get_label(): line for line in fig.axes[0].lines}
         assert list(lines["Residual"].get_ydata()) == [-0.5]
-        assert lines["Residual"].get_linestyle() == ":"
-        for label in ("Maximum Panhard + residual", "Filter stop"):
+        assert lines["Residual"].get_linestyle() == "--"
+        for label in ("Maximum Panhard + residual", "first panhard decrease"):
             assert list(lines[label].get_xdata()) == [2, 2]
     finally:
         plt.close(fig)

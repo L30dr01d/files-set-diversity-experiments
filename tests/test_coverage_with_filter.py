@@ -221,7 +221,9 @@ def test_fresh_budget_draws_measure_both_metrics_and_render_layout(tmp_path, mon
     }
 
     axes = plotted[0][0].figure.axes
-    assert len(axes) == 7
+    assert [(ax.get_subplotspec().rowspan.start, ax.get_subplotspec().colspan.start) for ax in axes] == [
+        (0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (2, 1), (2, 2)
+    ]
     assert [index for index, ax in enumerate(axes) if not ax.get_visible()] == []
     assert [len(samples) for _, samples in plotted] == [4, 4, 3] * 2 + [3]
     assert all(len(draws) == 10 for _, samples in plotted for draws in samples)

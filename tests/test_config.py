@@ -25,14 +25,11 @@ def test_known_experiment_types():
             "measure_per_set",
             "score_for_fastr",
             "score_for_random_filter",
-            "score_for_panhard_dpi",
-            "score_for_panhard_rni",
+            "score_for_panhard",
             "issues_after_filter_fast",
-            "issues_after_filter_panhard_dpi",
-            "issues_after_filter_panhard_rni",
+            "issues_after_filter_panhard",
             "coverage_with_filter",
-            "coverage_with_filter_panhard_dpi",
-            "coverage_with_filter_panhard_rni",
+            "coverage_with_filter_panhard",
         }
     )
 
@@ -152,7 +149,8 @@ def test_load_experiments_accepts_new_types(tmp_path: Path):
                 },
                 {
                     "id": "panhard",
-                    "type": "score_for_panhard_dpi",
+                    "type": "score_for_panhard",
+                    "options": {"ranking": "dpi"},
                     "title": "Panhard filter",
                     "datasets": ["ds-a"],
                     "tools": ["panhard-measure"],
@@ -165,7 +163,7 @@ def test_load_experiments_accepts_new_types(tmp_path: Path):
         "measure_per_set",
         "score_for_fastr",
         "score_for_random_filter",
-        "score_for_panhard_dpi",
+        "score_for_panhard",
     ]
 
 
@@ -251,3 +249,11 @@ def test_explicit_empty_tools_are_valid(tmp_path, tools):
     else:
         with pytest.raises(ConfigError, match="tools"):
             load_experiments(path)
+
+
+@pytest.mark.parametrize("options", [{}, {"ranking": "unknown"}, {"ranking": None}, []])
+def test_panhard_requires_ranking(tmp_path, options):
+    entry = dict(id="ranked", type="coverage_with_filter_panhard", title="Coverage",
+                 datasets=["suite"], tools=[], options=options)
+    with pytest.raises(ConfigError, match="options"):
+        load_experiments(_write(tmp_path / "experiments.json", {"experiments": [entry]}))

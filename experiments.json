@@ -247,6 +247,7 @@
       "id": "16_deptycheck",
       "type": "score_per_measure",
       "title": "DepTyCheck modifications",
+      "disable_reason": "Too long",
       "runtime_clusters": [
         {
           "datasets": [
@@ -414,7 +415,10 @@
     },
     {
       "id": "19_50_sv_panhard_filter_dpi",
-      "type": "score_for_panhard_dpi",
+      "type": "score_for_panhard",
+      "options": {
+        "ranking": "dpi"
+      },
       "title": "50 sv files & sv-tests cut filtered by panhard filter (DPI)",
       "datasets": [
         "001_random_sv_50",
@@ -428,7 +432,10 @@
     },
     {
       "id": "19_50_sv_panhard_filter_rni",
-      "type": "score_for_panhard_rni",
+      "type": "score_for_panhard",
+      "options": {
+        "ranking": "rni"
+      },
       "title": "50 sv files & sv-tests cut filtered by panhard filter (RNI)",
       "datasets": [
         "001_random_sv_50",
@@ -442,7 +449,10 @@
     },
     {
       "id": "19_150_sv_panhard_filter_dpi",
-      "type": "score_for_panhard_dpi",
+      "type": "score_for_panhard",
+      "options": {
+        "ranking": "dpi"
+      },
       "title": "150 sv files & otk filtered by panhard filter (DPI)",
       "runtime_clusters": [
         {
@@ -466,7 +476,10 @@
     },
     {
       "id": "19_150_sv_panhard_filter_rni",
-      "type": "score_for_panhard_rni",
+      "type": "score_for_panhard",
+      "options": {
+        "ranking": "rni"
+      },
       "title": "150 sv files & otk filtered by panhard filter (RNI)",
       "runtime_clusters": [
         {
@@ -490,7 +503,10 @@
     },
     {
       "id": "20_algo_panhard_filter_dpi",
-      "type": "score_for_panhard_dpi",
+      "type": "score_for_panhard",
+      "options": {
+        "ranking": "dpi"
+      },
       "title": "Algorithms filtered by panhard filter (DPI)",
       "datasets": [
         "016_algos_java_1_task_10_variants_10",
@@ -507,7 +523,10 @@
     },
     {
       "id": "20_algo_panhard_filter_rni",
-      "type": "score_for_panhard_rni",
+      "type": "score_for_panhard",
+      "options": {
+        "ranking": "rni"
+      },
       "title": "Algorithms filtered by panhard filter (RNI)",
       "datasets": [
         "016_algos_java_1_task_10_variants_10",
@@ -524,7 +543,10 @@
     },
     {
       "id": "21_samle_sv_panhard_filter_dpi",
-      "type": "score_for_panhard_dpi",
+      "type": "score_for_panhard",
+      "options": {
+        "ranking": "dpi"
+      },
       "title": "Different sets filtered by panhard filter (DPI)",
       "datasets": [
         "001_random_sv_50",
@@ -543,7 +565,10 @@
     },
     {
       "id": "21_samle_sv_panhard_filter_rni",
-      "type": "score_for_panhard_rni",
+      "type": "score_for_panhard",
+      "options": {
+        "ranking": "rni"
+      },
       "title": "Different sets filtered by panhard filter (RNI)",
       "datasets": [
         "001_random_sv_50",
@@ -598,7 +623,10 @@
     },
     {
       "id": "26_150_sv_coverage_wih_filter_panhard_dpi",
-      "type": "coverage_with_filter_panhard_dpi",
+      "type": "coverage_with_filter_panhard",
+      "options": {
+        "ranking": "dpi"
+      },
       "title": "Coverage for random 150 filtered by Panhard DPI",
       "datasets": [
         "009_random_sv_150"
@@ -607,7 +635,10 @@
     },
     {
       "id": "26_150_otk_coverage_wih_filter_panhard_dpi",
-      "type": "coverage_with_filter_panhard_dpi",
+      "type": "coverage_with_filter_panhard",
+      "options": {
+        "ranking": "dpi"
+      },
       "title": "Coverage for otk 150 filtered by Panhard DPI",
       "datasets": [
         "074_random_otk_50"
@@ -616,7 +647,10 @@
     },
     {
       "id": "26_150_sv-tests_coverage_wih_filter_panhard_dpi",
-      "type": "coverage_with_filter_panhard_dpi",
+      "type": "coverage_with_filter_panhard",
+      "options": {
+        "ranking": "dpi"
+      },
       "title": "Coverage for sv-tests 150, filtered by Panhard DPI",
       "datasets": [
         "073_sv-test_cut_first_150"
@@ -625,7 +659,10 @@
     },
     {
       "id": "26_150_sv_coverage_wih_filter_panhard_rni",
-      "type": "coverage_with_filter_panhard_rni",
+      "type": "coverage_with_filter_panhard",
+      "options": {
+        "ranking": "rni"
+      },
       "title": "Coverage for random 150 filtered by Panhard RNI",
       "datasets": [
         "009_random_sv_150"
@@ -634,7 +671,10 @@
     },
     {
       "id": "26_150_otk_coverage_wih_filter_panhard_rni",
-      "type": "coverage_with_filter_panhard_rni",
+      "type": "coverage_with_filter_panhard",
+      "options": {
+        "ranking": "rni"
+      },
       "title": "Coverage for otk 150 filtered by Panhard RNI",
       "datasets": [
         "074_random_otk_50"
@@ -643,7 +683,10 @@
     },
     {
       "id": "26_150_sv-tests_coverage_wih_filter_panhard_rni",
-      "type": "coverage_with_filter_panhard_rni",
+      "type": "coverage_with_filter_panhard",
+      "options": {
+        "ranking": "rni"
+      },
       "title": "Coverage for sv-tests 150 filtered by Panhard RNI",
       "datasets": [
         "073_sv-test_cut_first_150"
@@ -659,14 +702,20 @@
     },
     {
       "id": "28_issues_after_filter_panhard_dpi",
-      "type": "issues_after_filter_panhard_dpi",
+      "type": "issues_after_filter_panhard",
+      "options": {
+        "ranking": "dpi"
+      },
       "title": "Known issues retained after Panhard DPI filtering",
       "datasets": ["001_random_sv_50"],
       "tools": []
     },
     {
       "id": "29_issues_after_filter_panhard_rni",
-      "type": "issues_after_filter_panhard_rni",
+      "type": "issues_after_filter_panhard",
+      "options": {
+        "ranking": "rni"
+      },
       "title": "Known issues retained after Panhard RNI filtering",
       "datasets": ["001_random_sv_50"],
       "tools": []

@@ -33,7 +33,7 @@ def test_pilot_and_matrix_bounds():
             r.get("experiment_id") == pilot.id
             for r in matrix_payload(experiments)["include"]
         )
-        == len(pilot.clusters)
+        == (0 if pilot.disable_reason else len(pilot.clusters))
     )
 
 
@@ -108,14 +108,16 @@ def test_split_partial_and_local(tmp_path, monkeypatch):
     [
         "score_for_fastr",
         "score_for_random_filter",
-        "score_for_panhard_dpi",
+        "score_for_panhard",
         "coverage_with_filter",
-        "coverage_with_filter_panhard_rni",
+        "coverage_with_filter_panhard",
         "measure_per_set",
     ],
 )
 def test_all_missing_family(tmp_path, kind):
     entry = ordinary()
+    if kind.endswith("_panhard"):
+        entry["options"] = {"ranking": "rni"}
     entry["type"] = kind
     entry["runtime_clusters"] = [{"datasets": ["a"]}]
     if kind == "score_for_fastr":
@@ -157,7 +159,7 @@ def test_random_distributions_and_subset_alignment():
 
 def test_panhard_fit_includes_residual():
     entry = ordinary()
-    entry["type"] = "score_for_panhard_dpi"
+    entry.update(type="score_for_panhard", options={"ranking": "dpi"})
     exp = parse_config(dict(experiments=[entry]))[0]
     step = dict(
         remaining_count=2,
@@ -172,7 +174,7 @@ def test_panhard_fit_includes_residual():
     )
     lo, hi = fig.layout.yaxis.range
     assert lo < 0.2 and 0.5 < hi < 0.7
-    assert [(s.name, s.x0) for s in fig.layout.shapes] == [("Maximum Panhard + residual", 2), ("Filter stop", 2)]
+    assert [(s.name, s.x0) for s in fig.layout.shapes] == [("Maximum Panhard + residual", 2), ("first panhard decrease", 2)]
 
 
 def test_configuration_failure_fails_worker(tmp_path, monkeypatch):
@@ -199,7 +201,8 @@ def test_files_kept_ranges_use_percentages():
     }
     fig = build_figure(exp, {("data", "coverage"): data})
     assert len(fig.layout.updatemenus) == 7
-    assert fig.layout.xaxis7.domain == fig.layout.xaxis3.domain
+    assert fig.layout.xaxis5.domain == fig.layout.xaxis3.domain == fig.layout.xaxis.domain
+    assert fig.layout.xaxis7.domain[0] > fig.layout.xaxis6.domain[0]
     box = next(t for t in fig.data if t.x == ("Line",))
     assert (box.lowerfence, box.mean, box.upperfence) == ((40,), (42.5,), (45,))
     axis = next(key for key in fig.layout if key.startswith("yaxis")
@@ -236,7 +239,7 @@ def test_random_filter_measure_can_be_outside_cluster_tools():
 
 def test_coverage_residual_peak_and_analyzer_colors():
     entry = ordinary()
-    entry.update(type="coverage_with_filter_panhard_rni", runtime_clusters=[{"datasets": ["a"]}])
+    entry.update(type="coverage_with_filter_panhard", options={"ranking": "rni"}, runtime_clusters=[{"datasets": ["a"]}])
     exp = parse_config(dict(experiments=[entry]))[0]
     steps = [dict(remaining_count=n, score=(1 if n == 8 else .5), residual=r,
                   coverage={t: dict(line=75, mcdc=50) for t in ("iverilog", "verilator")})
@@ -244,7 +247,7 @@ def test_coverage_residual_peak_and_analyzer_colors():
     fig = build_figure(exp, {(d, "coverage"): dict(stop_count=8, steps=steps) for d in ("a", "b")})
     residuals = [t for t in fig.data if t.name == "Residual"]
     assert [t.showlegend for t in residuals] == [True, False]
-    assert [(s.x0, s.name) for s in fig.layout.shapes[:2]] == [(8, "Maximum Panhard + residual"), (8, "Filter stop")]
+    assert [(s.x0, s.name) for s in fig.layout.shapes[:2]] == [(8, "Maximum Panhard + residual"), (8, "first panhard decrease")]
     assert len([s for s in fig.layout.shapes if s.name == "Maximum Panhard + residual"]) == 10
     assert {t.name: t.marker.color for t in fig.data if t.type == "bar"} == {
         "Icarus": "#1f77b4", "Verilator": "#ff7f0e",
@@ -266,3 +269,38 @@ def test_aggregate_removes_empty_preview_and_surfaces_export_error(tmp_path, mon
     monkeypatch.setattr(Figure, "to_image", fail_export)
     with pytest.raises(RuntimeError, match="export failed"):
         plotly_figures.render(exp, tmp_path, tmp_path)
+
+
+def test_transposed_coverage_blocks_keep_dataset_values():
+    from experiment_runner.config import Experiment
+    exp = Experiment("grid", "coverage_with_filter", "Grid", ("a", "b"), ())
+    cells = {}
+    for dataset, offset in (("a", 0), ("b", 50)):
+        cells[dataset, "coverage"] = dict(dataset_size=100, adequacy={}, budgets={
+            tool: {"100": [{"line": offset+i, "mcdc": offset+i+10}]}
+            for i, tool in enumerate(("verilator", "iverilog"), 1)
+        })
+    figure = build_figure(exp, cells)
+    traces = [t for t in figure.data if t.x == ("100%",)]
+    assert [(t.xaxis, t.mean[0]) for t in traces] == [
+        ("x", 1), ("x2", 2), ("x3", 11), ("x4", 12),
+        ("x8", 51), ("x9", 52), ("x10", 61), ("x11", 62),
+    ]
+
+
+def test_levassor_marker_uses_remaining_count_and_trace_color():
+    from experiment_runner.config import Experiment
+    levassor = "levassor-measure"
+    exp = Experiment("score", "score_for_panhard", "Score", ("suite",), (levassor,),
+                     options={"ranking": "dpi"})
+    steps = [dict(remaining_count=n, measures={
+        levassor: {"value": value}, "panhard-measure": {"value": .5, "residual": .1}
+    }) for n, value in [(5, .6), (4, None), (3, .3), (2, .2), (1, .1)]]
+    fig = build_figure(exp, {("suite", levassor): dict(steps=steps, stop_count=4)})
+    traces = {trace.name: trace for trace in fig.data}
+    lines = {shape.name: shape for shape in fig.layout.shapes}
+    decrease = lines["first levassor decrease"]
+    assert (decrease.x0, decrease.line.color, decrease.line.dash) == (2, traces[levassor].line.color, "dash")
+    assert lines["first panhard decrease"].line.color == traces["panhard-measure"].line.color
+    assert lines["Maximum Panhard + residual"].line.color == traces["Residual"].line.color
+    assert (traces["Residual"].mode, traces["Residual"].line.dash) == ("lines", "dash")

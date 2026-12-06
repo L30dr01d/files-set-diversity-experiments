@@ -9,7 +9,7 @@ test('ordered metadata reports available plots and requires safe unique IDs', as
   const root = await mkdtemp(join(tmpdir(), 'gallery-data-'));
   const config = join(root, 'experiments.json');
   const plots = join(root, 'plots');
-  const entries = [{ id: 'z_last', title: 'A < B & "quoted"' }, { id: 'a_first', title: 'A long title '.repeat(20) }];
+  const entries = [{ id: 'z_last', type: 'score_for_panhard', options: { ranking: 'dpi' }, title: 'A < B & "quoted"' }, { id: 'a_first', type: 'coverage_with_filter', title: 'A long title '.repeat(20) }];
   try {
     await mkdir(plots);
     await writeFile(config, JSON.stringify({ experiments: entries }));
@@ -53,7 +53,7 @@ test('disabled metadata preserves reasons and rejects invalid values', async () 
   const root = await mkdtemp(join(tmpdir(), 'disabled-data-'));
   const config = join(root, 'experiments.json');
   try {
-    const entry = { id: 'disabled', title: 'Disabled', disable_reason: 'Too slow' };
+    const entry = { id: 'disabled', type: 'score_per_measure', title: 'Disabled', disable_reason: 'Too slow' };
     await writeFile(config, JSON.stringify({ experiments: [entry] }));
     assert.deepEqual(loadExperiments(config, root), [{ ...entry, hasSvg: false, hasPng: false }]);
     for (const reason of [null, '', '  ', false, 42]) {

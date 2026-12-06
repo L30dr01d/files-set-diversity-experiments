@@ -4,23 +4,20 @@ import json
 import re
 from itertools import product
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
+
+PANHARD_TYPES = frozenset(('score_for_panhard', 'issues_after_filter_panhard', 'coverage_with_filter_panhard'))
 
 KNOWN_TYPES = frozenset(
     {
+        *PANHARD_TYPES,
         "score_per_measure",
         "measure_per_set",
         "score_for_fastr",
         "score_for_random_filter",
-        "score_for_panhard_dpi",
-        "score_for_panhard_rni",
         "issues_after_filter_fast",
-        "issues_after_filter_panhard_dpi",
-        "issues_after_filter_panhard_rni",
         "coverage_with_filter",
-        "coverage_with_filter_panhard_dpi",
-        "coverage_with_filter_panhard_rni",
     }
 )
 
@@ -52,6 +49,7 @@ class Experiment:
     clusters: tuple[Cluster, ...] = ()
     scorers: tuple[str, ...] = ()
     filter_tool: str | None = None
+    options: dict = field(default_factory=dict)
 
 
 def execution_plan(exp: Experiment) -> Experiment:
@@ -115,6 +113,11 @@ def parse_config(payload: dict) -> list[Experiment]:
             raise ConfigError(f"unknown type: {exp_type}")
         if not re.fullmatch(r"[A-Za-z0-9_-]+", exp_id):
             raise ConfigError(f"invalid experiment id: {exp_id}")
+        options = raw.get("options", {})
+        if not isinstance(options, dict):
+            raise ConfigError("options must be an object")
+        if exp_type in PANHARD_TYPES and options.get("ranking") not in ("dpi", "rni"):
+            raise ConfigError(f"{exp_type} requires options.ranking of dpi or rni")
         filter_tool = None
         clusters = []
         scorers = ()
@@ -156,6 +159,7 @@ def parse_config(payload: dict) -> list[Experiment]:
             Experiment(
                 id=exp_id,
                 type=exp_type,
+                options=options.copy(),
                 title=_require_nonempty_str(raw.get("title"), "title"),
                 datasets=datasets,
                 tools=tools,
