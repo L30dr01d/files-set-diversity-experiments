@@ -49,4 +49,4 @@ addopts = "--import-mode=importlib"
 testpaths = ["tests", "tools", "spreadem/tests"]
 
 [tool.setuptools.package-data]
-experiment_runner = ["editor.html", "issue_rules.json"]
+experiment_runner = ["issue_rules.json"]

@@ -42,11 +42,11 @@ def _coverage_box(values, category, analyzer, color):
 
 
 def _timing_figure(exp, cells):
-    datasets = [dataset for dataset in exp.datasets if (dataset, "coverage") in cells]
-    rows = [cells[dataset, "coverage"] or {} for dataset in datasets]
-    panhard = [row.get("panhard_seconds") for row in rows]
-    preparation = [row.get("preparation_seconds") for row in rows]
-    selection = [row.get("filter_seconds") for row in rows]
+    datasets = [dataset for dataset in exp.datasets if any((dataset, tool) in cells for tool in ("panhard", "fast"))]
+    panhard = [(cells.get((dataset, "panhard")) or {}).get("panhard_seconds") for dataset in datasets]
+    fast = [cells.get((dataset, "fast")) or {} for dataset in datasets]
+    preparation = [row.get("preparation_seconds") for row in fast]
+    selection = [row.get("filter_seconds") for row in fast]
     totals = [a + b if a is not None and b is not None else None
               for a, b in zip(preparation, selection, strict=True)]
 
@@ -54,12 +54,19 @@ def _timing_figure(exp, cells):
         return [f"{value:.3g} s" if value is not None else "" for value in values]
 
     fig = go.Figure()
-    fig.add_bar(name=f"Panhard {exp.options['ranking'].upper()}", x=datasets, y=panhard,
-                offsetgroup="panhard", text=labels(panhard), textposition="outside", cliponaxis=False)
-    fig.add_bar(name="FAST · coverage and preparation", x=datasets, y=preparation, offsetgroup="fast")
-    fig.add_bar(name="FAST · filtering", x=datasets, y=selection, offsetgroup="fast",
-                text=labels(totals), textposition="outside", cliponaxis=False)
-    missing = sum(value is None for value in panhard + totals)
+    tools = {tool for _, tool in cells}
+    if "panhard" in tools:
+        fig.add_bar(name=f"Panhard {exp.options['ranking'].upper()}", x=datasets, y=panhard,
+                    offsetgroup="panhard", text=labels(panhard), textposition="outside", cliponaxis=False)
+    if "fast" in tools:
+        fig.add_bar(name="FAST · coverage and preparation", x=datasets, y=preparation, offsetgroup="fast")
+        fig.add_bar(name="FAST · filtering", x=datasets, y=selection, offsetgroup="fast",
+                    text=labels(totals), textposition="outside", cliponaxis=False)
+    missing = sum(
+        value is None and (dataset, tool) in cells
+        for tool, values in (("panhard", panhard), ("fast", totals))
+        for dataset, value in zip(datasets, values, strict=True)
+    )
     title = exp.title + (f" ({missing} missing)" if missing else "")
     fig.update_layout(title=title, barmode="stack", yaxis_title="Elapsed time (seconds)",
                       xaxis_title="Dataset", legend=dict(orientation="h", y=-0.3))
@@ -75,7 +82,7 @@ def build_figure(exp, cells):
     peaks = {}
     shared = {}
     missing = partial = 0
-    tools = dict.fromkeys((*exp.tools, *exp.scorers, exp.filter_tool or PANHARD, PANHARD))
+    tools = dict.fromkeys((*exp.tools, PANHARD))
     colors = {tool: tool_color(tool, i) for i, tool in enumerate(tools)}
     for (dataset, column), payload in cells.items():
         data = payload or {}
@@ -98,12 +105,12 @@ def build_figure(exp, cells):
             failed = [
                 entry["measures"][tool]["value"] is None
                 for entry in data.values()
-                for tool in exp.scorers
+                for tool in exp.tools
             ]
             if failed:
                 missing += int(all(failed))
                 partial += int(any(failed) and not all(failed))
-            for scorer in exp.scorers:
+            for scorer in exp.tools:
                 ys = [
                     (data.get(str(p), {}).get("measures", {}).get(scorer) or {}).get(
                         "value"
@@ -206,7 +213,7 @@ def build_figure(exp, cells):
                         )
         else:
             random = exp.type == "score_for_random_filter"
-            base = (exp.filter_tool or exp.tools[0]) if random else PANHARD
+            base = exp.tools[0] if random else PANHARD
             key = (dataset, "Score", 1)
             panel = panels[key]
             groups = defaultdict(lambda: defaultdict(list))
@@ -400,11 +407,11 @@ def _layout(exp, panels, stops, peaks, decreases, missing, partial):
     return fig
 
 
-def render_job_preview(experiment, index: int, results_dir: Path, job_id: str):
+def render_job_preview(experiment, job, results_dir: Path):
     results = collect_cells(experiment, results_dir)
-    assigned = {cell: results[cell] for cell in experiment.clusters[index].cells()}
+    assigned = {cell: results[cell] for cell in job.cells()}
     build_figure(experiment, assigned).write_html(
-        results_dir / f"{job_id}.html", include_plotlyjs=True, auto_open=False
+        results_dir / f"{job.id}.html", include_plotlyjs=True, auto_open=False
     )
 
 

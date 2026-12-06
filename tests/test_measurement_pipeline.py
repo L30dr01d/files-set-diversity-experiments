@@ -3,6 +3,7 @@ import json
 
 import pytest
 
+from experiment_runner.measurements import measurements
 from experiment_runner import worker
 from experiment_runner.cli import main, matrix_payload
 from experiment_runner.config import ConfigError, load_config, parse_config
@@ -15,33 +16,15 @@ def ordinary():
         id="demo",
         title="Demo",
         type="score_per_measure",
-        runtime_clusters=[
-            dict(datasets=["a", "b"], tools=["first-measure"]),
-            dict(datasets=["b"], tools=["second-measure"]),
-        ],
+        datasets=["a", "b"], tools=["first-measure", "second-measure"],
     )
 
 
 def test_pilot_and_matrix_bounds():
     experiments = load_config(Path(__file__).resolve().parents[1])
     pilot = next(e for e in experiments if e.id == "16_deptycheck")
-    assert len({cell for cluster in pilot.clusters for cell in cluster.cells()}) == 60
-    assert len(pilot.datasets) == 30
-    assert pilot.tools == ("panhard-measure", "levassor-measure")
-    assert (
-        sum(
-            r.get("experiment_id") == pilot.id
-            for r in matrix_payload(experiments)["include"]
-        )
-        == (0 if pilot.disable_reason else len(pilot.clusters))
-    )
-
-
-def test_overlap_and_sparse_plan():
-    entry = ordinary()
-    entry["runtime_clusters"][1]["tools"].append("first-measure")
-    with pytest.raises(ConfigError, match="overlapping"):
-        parse_config(dict(experiments=[entry]))
+    assert len(measurements(pilot)) == 60
+    assert matrix_payload(experiments, [pilot.id]) == {"include": []}
 
 
 def test_split_partial_and_local(tmp_path, monkeypatch):
@@ -56,27 +39,28 @@ def test_split_partial_and_local(tmp_path, monkeypatch):
         (tmp_path / folder).mkdir(parents=True)
     calls = []
 
-    def measure(exp, dataset, column, root, scratch):
+    def measure(exp, dataset, columns, root, scratch):
+        column, = columns
         calls.append((dataset, column))
         if dataset == "b" and column == "first-measure":
             raise TimeoutError()
-        return {"value": 0, "seconds": 3, "peak_memory_mib": 1}
+        return {column: {"value": 0, "seconds": 3, "peak_memory_mib": 1}}
 
-    monkeypatch.setattr(worker, "compute_cell", measure)
+    monkeypatch.setattr(worker, "compute_measurement", measure)
     results = tmp_path / "results"
 
     def run(*args):
         assert main(list(map(str, args)), root=tmp_path) == 0
 
-    run("worker", "demo--1", "--results-dir", results)
-    preview = (results / "demo--1.html").read_text()
+    run("worker", "demo.1", "--results-dir", results)
+    preview = (results / "demo.1.html").read_text()
     assert "first-measure" in preview and "second-measure" not in preview
-    assert "1 missing executions" in preview
+    assert "0 missing executions" in preview
     assert '<script src="plotly.min.js"' not in preview
     exp = load_config(tmp_path)[0]
     cells = collect_cells(exp, results)
     assert cells["b", "second-measure"] is None and cells["b", "first-measure"] is None
-    assert ("a", "second-measure") not in cells and cells["a", "first-measure"][
+    assert cells["a", "second-measure"] is None and cells["a", "first-measure"][
         "value"
     ] == 0
     run("aggregate", "--results-dir", results, "--output-dir", tmp_path / "partial")
@@ -84,22 +68,19 @@ def test_split_partial_and_local(tmp_path, monkeypatch):
     from xml.etree import ElementTree
     svg = ElementTree.parse(tmp_path / "partial/demo.svg")
     assert "Demo" in "".join(svg.getroot().itertext())
-    run("worker", "demo--2", "--results-dir", results)
-    preview = (results / "demo--2.html").read_text()
+    run("worker", "demo.2", "--results-dir", results)
+    preview = (results / "demo.2.html").read_text()
     assert "second-measure" in preview and "first-measure" not in preview
     assert "0 missing executions" in preview
     figure = build_figure(exp, collect_cells(exp, results))
     assert figure.layout.updatemenus[0].buttons[1].args[0]["yaxis.range"] == [0, 1]
     assert figure.data[0].text == "0" and not figure.data[1].text
     assert all(t.type == "bar" for t in figure.data)
-    assert [list(t.y) for t in figure.data] == [[0], [None], [0]]
-    assert calls == [
-        ("a", "first-measure"),
-        ("b", "first-measure"),
-        ("b", "second-measure"),
-    ]
+    assert [list(t.y) for t in figure.data] == [[0], [None], [0], [None]]
+    run("worker", "demo.3", "--results-dir", results)
+    assert "1 missing executions" in (results / "demo.3.html").read_text()
     run("run", "demo")
-    assert calls[:3] == calls[3:]
+    assert calls[-4:] == [(d, t) for d in exp.datasets for t in exp.tools]
     assert (tmp_path / "output/demo.html").is_file()
 
 
@@ -119,15 +100,11 @@ def test_all_missing_family(tmp_path, kind):
     if kind.endswith("_panhard"):
         entry["options"] = {"ranking": "rni"}
     entry["type"] = kind
-    entry["runtime_clusters"] = [{"datasets": ["a"]}]
-    if kind == "score_for_fastr":
-        entry["runtime_clusters"][0]["tools"] = ["FAST++"]
-        entry["scorers"] = ["x"]
-    elif not kind.startswith("coverage_"):
-        entry["runtime_clusters"][0]["tools"] = ["x"]
+    entry["datasets"] = ["a"]
+    entry["tools"] = [] if kind.startswith("coverage_") else ["x"]
     exp = parse_config(dict(experiments=[entry]))[0]
     assert build_figure(exp, collect_cells(exp, tmp_path)).layout.title.text.endswith(
-        "1 missing executions"
+        f"{2 if kind == 'score_for_fastr' else 1} missing executions"
     )
 
 
@@ -183,16 +160,16 @@ def test_configuration_failure_fails_worker(tmp_path, monkeypatch):
     def broken(*args):
         raise ConfigError("missing tool")
 
-    monkeypatch.setattr(worker, "compute_cell", broken)
+    monkeypatch.setattr(worker, "compute_measurement", broken)
     with pytest.raises(ConfigError, match="missing tool"):
-        worker.run_worker(exp, 0, tmp_path, tmp_path)
+        worker.run_worker(exp, measurements(exp)[0], tmp_path, tmp_path)
 
 
 def test_files_kept_ranges_use_percentages():
-    from experiment_runner.config import execution_plan, Experiment
+    from experiment_runner.config import Experiment
     from experiment_runner.coverage_with_filter import PLOT_ROWS
 
-    exp = execution_plan(Experiment("coverage", "coverage_with_filter", "Coverage", ("data",), ()))
+    exp = Experiment("coverage", "coverage_with_filter", "Coverage", ("data",), ())
     data = {
         "dataset_size": 200,
         "budgets": {},
@@ -226,9 +203,9 @@ def test_long_labels_get_extra_space_between_panels():
     assert len(long.layout.updatemenus) == 2
     assert long.layout.updatemenus[1].buttons[1].args == ({"yaxis2.range": [0, 1]},)
 
-def test_random_filter_measure_can_be_outside_cluster_tools():
+def test_random_filter_uses_first_tool_color():
     entry = ordinary()
-    entry.update(type="score_for_random_filter", filter_tool="levassor-measure")
+    entry.update(type="score_for_random_filter", tools=["levassor-measure", "first-measure"])
     exp = parse_config(dict(experiments=[entry]))[0]
     step = dict(remaining_count=1, remaining_pct=100, measures={
         tool: {"value": 0.5} for tool in ("levassor-measure", "first-measure")
@@ -239,7 +216,7 @@ def test_random_filter_measure_can_be_outside_cluster_tools():
 
 def test_coverage_residual_peak_and_analyzer_colors():
     entry = ordinary()
-    entry.update(type="coverage_with_filter_panhard", options={"ranking": "rni"}, runtime_clusters=[{"datasets": ["a"]}])
+    entry.update(type="coverage_with_filter_panhard", options={"ranking": "rni"}, datasets=["a"], tools=[])
     exp = parse_config(dict(experiments=[entry]))[0]
     steps = [dict(remaining_count=n, score=(1 if n == 8 else .5), residual=r,
                   coverage={t: dict(line=75, mcdc=50) for t in ("iverilog", "verilator")})

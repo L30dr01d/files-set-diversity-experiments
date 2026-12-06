@@ -13,8 +13,8 @@ def test_matrix_payload_is_include_of_ids():
     ]
     assert matrix_payload(experiments) == {
         "include": [
-            {"id": "a", "type": "score_per_measure"},
-            {"id": "b", "type": "score_per_measure"},
+            {"id": "a.1", "experiment_id": "a", "type": "score_per_measure"},
+            {"id": "b.1", "experiment_id": "b", "type": "score_per_measure"},
         ]
     }
 
@@ -45,7 +45,7 @@ def test_matrix_cli_prints_include(tmp_path: Path, capsys):
     _layout(tmp_path)
     assert main(["matrix"], root=tmp_path) == 0
     payload = json.loads(capsys.readouterr().out)
-    assert payload == {"include": [{"id": "ex1", "type": "score_per_measure"}]}
+    assert payload == {"include": [{"id": "ex1.1", "experiment_id": "ex1", "type": "score_per_measure"}]}
 
 
 def test_run_unknown_id_exits_one(tmp_path: Path, capsys):
@@ -76,13 +76,14 @@ def test_whole_experiment_workers_write_common_records(tmp_path, monkeypatch, ki
     if kind.endswith("_panhard"):
         payload["experiments"][0]["options"] = {"ranking": "dpi"}
     config.write_text(json.dumps(payload))
-    monkeypatch.setattr("experiment_runner.worker.compute_cell", lambda *args: None)
+    monkeypatch.setattr("experiment_runner.worker.compute_measurement", lambda exp, ds, cols, *args: dict.fromkeys(cols))
     results = tmp_path / "results"
-    assert main(["worker", "ex1", "--results-dir", str(results)], root=tmp_path) == 0
+    job_id = "ex1" if kind.startswith("coverage_") else "ex1.1"
+    assert main(["worker", job_id, "--results-dir", str(results)], root=tmp_path) == 0
     records = [json.loads(file.read_text()) for file in sorted(results.rglob("*.json"))]
-    assert records == [dict(experiment="ex1", cluster=0, dataset="ds_one", column=col, payload=None)
+    assert records == [dict(experiment="ex1", measurement=job_id, dataset="ds_one", column=col, payload=None)
                        for col in columns]
-    assert [p.name for p in results.rglob("*") if p.is_file() and p.suffix != ".json"] == ["ex1.html"]
+    assert [p.name for p in results.rglob("*") if p.is_file() and p.suffix != ".json"] == [f"{job_id}.html"]
     assert main(["aggregate", "--results-dir", str(results), "--output-dir", str(tmp_path/"plots")], root=tmp_path) == 0
     assert (tmp_path/"plots/ex1.html").is_file()
 
@@ -96,7 +97,7 @@ def test_disabled_experiment_is_excluded_from_matrix_but_runs_manually(tmp_path,
     assert main(["matrix"], root=tmp_path) == 0
     assert json.loads(capsys.readouterr().out) == {"include": []}
     called = []
-    monkeypatch.setattr("experiment_runner.worker.compute_cell", lambda exp, *args: called.append(exp.id))
+    monkeypatch.setattr("experiment_runner.worker.compute_measurement", lambda exp, ds, cols, *args: called.append(exp.id) or dict.fromkeys(cols))
     assert main(["run", "ex1"], root=tmp_path) == 0
     assert called == ["ex1"]
     assert (tmp_path/"output/ex1.html").is_file()

@@ -1,0 +1,70 @@
+from pathlib import Path
+
+import pytest
+
+from experiment_runner.cli import matrix_payload
+from experiment_runner.config import ConfigError, load_config
+
+
+def test_catalog_groups():
+    experiments = load_config(Path(__file__).resolve().parents[1])
+    groups = [[], [], []]
+    for exp in experiments:
+        prefix = int(exp.id[:2])
+        groups[(prefix > 4) + (prefix > 17)].append(exp.id)
+    assert [len(matrix_payload(experiments, ids)["include"]) for ids in groups] == [100, 78, 69]
+    assert matrix_payload(experiments, []) == {"include": []}
+    for invalid in [["unknown"], groups[0] * 2]:
+        with pytest.raises(ConfigError):
+            matrix_payload(experiments, invalid)
+
+
+@pytest.mark.parametrize("kind", ["score_for_fastr", "score_for_random_filter", "score_for_panhard"])
+def test_filtered_dataset_runs_once_with_all_scorers(kind, tmp_path, monkeypatch):
+    from experiment_runner import worker
+    from experiment_runner.config import Experiment, FASTR_ALGORITHMS
+    from experiment_runner.measurements import measurements
+
+    exp = Experiment("filtered", kind, "Filtered", ("a", "b"), ("x", "y"), options={"ranking": "dpi"})
+    calls = []
+
+    def calculate(subset, root, **options):
+        calls.append((subset.datasets, subset.tools))
+        return {"a": dict.fromkeys(FASTR_ALGORITHMS, {}) if kind == "score_for_fastr" else {}}
+
+    monkeypatch.setattr(worker, "run_" + kind, calculate)
+    jobs = measurements(exp)
+    assert len(jobs) == 2
+    worker.run_worker(exp, jobs[0], tmp_path, tmp_path)
+    assert calls == [(("a",), ("x", "y"))]
+    assert len(list(tmp_path.rglob("*.json"))) == 2
+
+
+def test_worker_resolves_in_selected_experiment_when_global_matrix_overflows(tmp_path, monkeypatch):
+    from experiment_runner import cli, worker
+    from experiment_runner.config import Experiment
+
+    large = Experiment("alpha", "measure_per_set", "Large", tuple(map(str, range(257))), ("m",))
+    other = Experiment("alpha--1", "coverage_with_filter", "Coverage", ("d",), ())
+    with pytest.raises(ValueError, match="256"):
+        matrix_payload([large, other], ["alpha"])
+    assert matrix_payload([large, other], [other.id])["include"][0]["id"] == other.id
+    monkeypatch.setattr(cli, "load_config", lambda root: [large, other])
+    calls = []
+
+    def calculate(exp, dataset, columns, root, scratch):
+        calls.append(exp.id)
+        return dict.fromkeys(columns)
+
+    monkeypatch.setattr(worker, "compute_measurement", calculate)
+    assert cli.main(["worker", other.id, "--results-dir", str(tmp_path)]) == 0
+    assert calls == [other.id]
+
+
+def test_timing_matrix_identifies_workers_that_need_analyzers():
+    from experiment_runner.config import Experiment, TIMING_TYPE
+
+    exp = Experiment("time", TIMING_TYPE, "Timing", ("a", "b"), ())
+    assert [row["timing_tool"] for row in matrix_payload([exp])["include"]] == [
+        "panhard", "fast", "panhard", "fast"
+    ]

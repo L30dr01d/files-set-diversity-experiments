@@ -9,23 +9,25 @@ from .paths import dataset_dir
 from .score_for_panhard import timed_panhard_filter
 
 
-def run_timing(experiment, dataset, root, scratch, *, clock=perf_counter):
+def run_timing(experiment, dataset, root, scratch, tool, *, clock=perf_counter):
     paths = [p.resolve() for p in list_test_files(dataset_dir(root, dataset))
              if p.suffix.lower() == ".sv"]
-    if len(paths) < 2:
-        raise ValueError(f"Panhard requires at least two SystemVerilog files in {dataset}")
-
-    start = clock()
-    trace = timed_panhard_filter(paths, experiment.options["ranking"])
-    panhard_seconds = clock() - start
+    if tool == "panhard":
+        if len(paths) < 2:
+            raise ValueError(f"Panhard requires at least two SystemVerilog files in {dataset}")
+        start = clock()
+        trace = timed_panhard_filter(paths, experiment.options["ranking"])
+        elapsed = clock() - start
+        return dict(panhard_seconds=elapsed if trace is not None else None)
+    if tool != "fast":
+        raise ValueError(f"unknown timing tool: {tool}")
 
     try:
         preparation, filtering = _time_fast(paths, dataset, scratch, clock)
     except Exception as exc:
         print(f"FAST timing failed for {dataset}: {exc}", file=sys.stderr, flush=True)
         preparation = filtering = None
-    return dict(panhard_seconds=panhard_seconds if trace is not None else None,
-                preparation_seconds=preparation, filter_seconds=filtering)
+    return dict(preparation_seconds=preparation, filter_seconds=filtering)
 
 
 def _time_fast(paths, dataset, scratch, clock):
