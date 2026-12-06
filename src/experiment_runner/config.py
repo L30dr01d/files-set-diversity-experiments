@@ -7,7 +7,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-PANHARD_TYPES = frozenset(('score_for_panhard', 'issues_after_filter_panhard', 'coverage_with_filter_panhard'))
+TIMING_TYPE = "timing_panhard_vs_fast_adequate"
+PANHARD_TYPES = frozenset({
+    TIMING_TYPE, "score_for_panhard", "issues_after_filter_panhard", "coverage_with_filter_panhard",
+})
 
 KNOWN_TYPES = frozenset(
     {
@@ -132,7 +135,7 @@ def parse_config(payload: dict) -> list[Experiment]:
                 if not isinstance(definition, dict):
                     raise ConfigError("invalid cluster")
                 datasets = _require_name_tuple(definition.get("datasets"), "datasets")
-                coverage = exp_type.startswith("coverage_") or exp_type.startswith("issues_after_filter_")
+                coverage = exp_type == TIMING_TYPE or exp_type.startswith(("coverage_", "issues_after_filter_"))
                 tools = _require_name_tuple(definition.get("tools", []), "tools", allow_empty=coverage)
                 if coverage and tools:
                     raise ConfigError("coverage clusters take only datasets")
@@ -153,6 +156,8 @@ def parse_config(payload: dict) -> list[Experiment]:
         else:
             datasets = _require_name_tuple(raw.get("datasets"), "datasets")
             tools = _require_name_tuple(raw.get("tools"), "tools", allow_empty=True)
+        if exp_type == TIMING_TYPE and tools:
+            raise ConfigError(f"{exp_type} takes datasets and no tools")
         if exp_type.startswith("issues_after_filter_") and (len(datasets) != 1 or tools):
             raise ConfigError(f"{exp_type} takes exactly one dataset and no tools")
         experiments.append(

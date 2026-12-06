@@ -41,7 +41,7 @@ def test_deterministic_issue_trace(tmp_path, monkeypatch, ranking):
     assert len(fig.layout.updatemenus) == 7
     assert all([button.label for button in menu.buttons] == ["Fit to data", "Fit to scale"]
                for menu in fig.layout.updatemenus)
-    assert {shape.x0 for shape in fig.layout.shapes if shape.name.startswith("Maximum")} == {3}
-    assert {shape.x0 for shape in fig.layout.shapes if shape.name == "first panhard decrease"} == {2}
+    assert {shape.x0 for shape in fig.layout.shapes if shape.name.startswith("Maximum")} == {100}
+    assert {shape.x0 for shape in fig.layout.shapes if shape.name == "first panhard decrease"} == {200 / 3}
     empty = build_figure(exp, {("suite", "coverage"): {"steps": None, "stop_count": None}})
     assert "1 missing" in empty.layout.title.text

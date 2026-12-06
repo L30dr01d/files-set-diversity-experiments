@@ -150,7 +150,9 @@
       clusters = [],
       active = 0;
     const entry = () => config.experiments[index];
-    const coverage = () => (el("type").value.startsWith("coverage_") || el("type").value.startsWith("issues_after_filter_"));
+    const timing = () => el("type").value === "timing_panhard_vs_fast_adequate";
+    const ranked = () => timing() || el("type").value.endsWith("_panhard");
+    const coverage = () => (timing() || el("type").value.startsWith("coverage_") || el("type").value.startsWith("issues_after_filter_"));
     const fast = () => el("type").value === "score_for_fastr";
     function options(node, values) {
       node.replaceChildren(...values.map((v) => new Option(v, v)));
@@ -216,7 +218,7 @@
         coverage() ? ["coverage"] : c.tools,
       );
       if (coverage()) el("cols").querySelector("input").disabled = true;
-      el("rankingLabel").hidden = !el("type").value.endsWith("_panhard");
+      el("rankingLabel").hidden = !ranked();
       el("filterLabel").hidden = el("type").value !== "score_for_random_filter";
       el("scorers").hidden = !fast();
       preview();
@@ -281,7 +283,7 @@
       e.id = el("eid").value;
       e.title = el("title").value;
       e.type = el("type").value;
-      if (e.type.endsWith("_panhard")) e.options = { ...e.options, ranking: el("ranking").value };
+      if (ranked()) e.options = { ...e.options, ranking: el("ranking").value };
       else if (e.options) delete e.options.ranking;
       e.runtime_clusters = structuredClone(clusters);
       if (e.type === "score_for_random_filter")

@@ -119,7 +119,7 @@ def _tokens(path: Path | None, goal: str, prefix: str) -> Iterator[str]:
                 yield token[:1] + prefix + token[1:]
 
 
-def adequate_draws(paths, sources, goal, adequate_fn, directory):
+def prepare_adequate_inputs(paths, sources, goal, directory):
     directory.mkdir(parents=True, exist_ok=True)
     suite = directory / "suite.txt"
     whitebox = directory / "whitebox.txt"
@@ -137,6 +137,11 @@ def adequate_draws(paths, sources, goal, adequate_fn, directory):
                 separator = " "
                 has_hits = True
             output.write("\n")
+    return suite, whitebox, has_hits
+
+
+def adequate_draws(paths, sources, goal, adequate_fn, directory):
+    suite, whitebox, has_hits = prepare_adequate_inputs(paths, sources, goal, directory)
     for _ in range(FILTER_DRAWS):
         selected = adequate_fn(suite, whitebox) if has_hits else []
         for tc_id in selected:
