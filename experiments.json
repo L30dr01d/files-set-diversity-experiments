@@ -322,72 +322,6 @@
       ]
     },
     {
-      "id": "19_50_sv_panhard_filter_dpi",
-      "type": "score_for_panhard",
-      "options": {
-        "ranking": "dpi"
-      },
-      "title": "50 sv files & sv-tests cut filtered by panhard filter (DPI)",
-      "datasets": [
-        "001_random_sv_50",
-        "073_sv-test_cut_first_150"
-      ],
-      "tools": [
-        "levassor-measure",
-        "poisson-measure",
-        "ncd1-measure"
-      ]
-    },
-    {
-      "id": "19_50_sv_panhard_filter_rni",
-      "type": "score_for_panhard",
-      "options": {
-        "ranking": "rni"
-      },
-      "title": "50 sv files & sv-tests cut filtered by panhard filter (RNI)",
-      "datasets": [
-        "001_random_sv_50",
-        "073_sv-test_cut_first_150"
-      ],
-      "tools": [
-        "levassor-measure",
-        "poisson-measure",
-        "ncd1-measure"
-      ]
-    },
-    {
-      "id": "19_150_sv_panhard_filter_dpi",
-      "type": "score_for_panhard",
-      "options": {
-        "ranking": "dpi"
-      },
-      "title": "150 sv files & otk filtered by panhard filter (DPI)",
-      "datasets": [
-        "009_random_sv_150",
-        "011_duplicates_sv_75x2_150",
-        "074_random_otk_50"
-      ],
-      "tools": [
-        "levassor-measure"
-      ]
-    },
-    {
-      "id": "19_150_sv_panhard_filter_rni",
-      "type": "score_for_panhard",
-      "options": {
-        "ranking": "rni"
-      },
-      "title": "150 sv files & otk filtered by panhard filter (RNI)",
-      "datasets": [
-        "009_random_sv_150",
-        "011_duplicates_sv_75x2_150",
-        "074_random_otk_50"
-      ],
-      "tools": [
-        "levassor-measure"
-      ]
-    },
-    {
       "id": "20_algo_panhard_filter_dpi",
       "type": "score_for_panhard",
       "options": {
@@ -442,6 +376,10 @@
         "004_similar_sv_subjective_50",
         "020_similar_sv_cut_from_004_10",
         "021_duplicates_sv_5x2_cut_from_004_10"
+        "073_sv-test_cut_first_150",
+        "009_random_sv_150",
+        "011_duplicates_sv_75x2_150",
+        "074_random_otk_50"
       ],
       "tools": [
         "levassor-measure",
@@ -464,6 +402,10 @@
         "004_similar_sv_subjective_50",
         "020_similar_sv_cut_from_004_10",
         "021_duplicates_sv_5x2_cut_from_004_10"
+        "073_sv-test_cut_first_150",
+        "009_random_sv_150",
+        "011_duplicates_sv_75x2_150",
+        "074_random_otk_50"
       ],
       "tools": [
         "levassor-measure",
@@ -612,6 +554,51 @@
       "options": {"ranking": "rni"},
       "title": "Panhard and FAST line-adequate filtering time",
       "datasets": ["001_random_sv_50", "018_duplicates_001_sv_100", "009_random_sv_150"],
+      "tools": []
+    },
+    {
+      "id": "31_score_for_pure_random",
+      "type": "score_for_pure_random",
+      "options": {
+        "seed": 0
+      },
+      "title": "Diversity during pure random filtration",
+      "datasets": [
+        "001_random_sv_50",
+        "073_sv-test_cut_first_150",
+        "074_random_otk_50"
+      ],
+      "tools": [
+        "panhard-measure",
+        "levassor-measure",
+        "poisson-measure",
+        "ncd1-measure"
+      ]
+    },
+    {
+      "id": "32_coverage_with_filter_pure_random",
+      "type": "coverage_with_filter_pure_random",
+      "options": {
+        "seed": 0
+      },
+      "title": "Analyzer coverage during pure random filtration",
+      "datasets": [
+        "001_random_sv_50",
+        "073_sv-test_cut_first_150",
+        "074_random_otk_50"
+      ],
+      "tools": []
+    },
+    {
+      "id": "33_issues_after_filter_pure_random",
+      "type": "issues_after_filter_pure_random",
+      "options": {
+        "seed": 0
+      },
+      "title": "Known issues retained during pure random filtration",
+      "datasets": [
+        "001_random_sv_50"
+      ],
       "tools": []
     }
   ]

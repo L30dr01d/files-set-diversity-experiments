@@ -36,7 +36,7 @@ def _list_files(files_dir: Path) -> list[Path]:
 
 
 def rank_set(
-    paths: Sequence[Path], *, script: Path, ranking: str
+    paths: Sequence[Path], *, script: Path = _VENDORED, ranking: str
 ) -> tuple[float, float, list[tuple[float, Path]]]:
     if ranking not in ("dpi", "rni"):
         raise ValueError(f"unknown Panhard ranking method: {ranking}")

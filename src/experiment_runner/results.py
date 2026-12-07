@@ -83,7 +83,7 @@ def validate_payload(experiment, column, data):
                         raise ValueError("invalid issue count")
                     if row["unique"] > row["total"]:
                         raise ValueError("unique issues exceed total matches")
-    elif kind == "issues_after_filter_panhard":
+    elif kind in ("issues_after_filter_panhard", "issues_after_filter_pure_random"):
         from .instrumented_analyzers import ANALYZERS
 
         steps, stop = data["steps"], data["stop_count"]
@@ -92,7 +92,7 @@ def validate_payload(experiment, column, data):
         if not steps or type(stop) is not int or stop not in [s["remaining_count"] for s in steps]:
             raise ValueError("invalid Panhard stop count")
         for step in steps:
-            if not all(math.isfinite(step[k]) for k in ("score", "residual")):
+            if kind == "issues_after_filter_panhard" and not all(math.isfinite(step[k]) for k in ("score", "residual")):
                 raise ValueError("invalid Panhard measurement")
             for tool, _, _ in ANALYZERS:
                 counts = step["issues"][tool]
@@ -118,8 +118,9 @@ def validate_payload(experiment, column, data):
             for step in run["steps"] or ():
                 int(step["remaining_count"])
                 if kind.startswith("coverage_"):
-                    float(step["score"])
-                    float(step["residual"])
+                    if kind == "coverage_with_filter_panhard":
+                        for field in ("score", "residual"):
+                            float(step[field])
                     for measurements in step["coverage"].values():
                         float(measurements["line"])
                         float(measurements["mcdc"])
