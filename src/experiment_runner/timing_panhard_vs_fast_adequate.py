@@ -3,7 +3,7 @@ from time import perf_counter
 
 from fast_filter.suite import list_test_files
 
-from .coverage_with_filter import _default_adequate, _stored_profiles, prepare_adequate_inputs
+from .coverage_with_filter_fast import _default_adequate, _stored_profiles, prepare_adequate_inputs
 from .instrumented_analyzers import DESIGN_TIMEOUT_SECONDS, default_run_file, ensure_analyzers
 from .paths import dataset_dir
 from .score_for_panhard import timed_panhard_filter

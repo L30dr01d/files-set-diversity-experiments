@@ -24,12 +24,12 @@ Experiment types:
 - `timing_panhard_vs_fast_adequate` compares full Panhard filtering with a single FAST selection preserving Verilator line coverage. Each dataset has a Panhard bar and a stacked FAST bar showing coverage preparation and selection in seconds. Analyzer compilation is excluded.
 - `issues_after_filter_panhard` — issue counts after each removal using the selected ranking, plotted against the percentage of initial files remaining.
 - `issues_after_filter_fast` — one dataset, ten FAST++ draws at 75%, 50%, 25%, line adequacy and MC/DC adequacy. Each instrumented compiler runs once per file. Boxplots show the percentage of initial files retained, total known-issue matches and distinct IDs. The bundled matching rules come from `found_issues` and the compiler command patterns at [verilog-model revision 0f0f983](https://github.com/DepTyCheck/verilog-model/tree/0f0f983edc699b857956f5e836269e970bffc41b/found_issues).
-- `coverage_with_filter` — one dataset with ten fresh line and MC/DC measurements per budget (100%, 75%, 50%, 25%). The figure shows coverage by budget and files kept for line, MC/DC, and joint adequacy. Columns are Verilator, Icarus, and Both. The rows show line coverage, MC/DC coverage, and adequacy. The Both column contains joint-tool adequacy results.
+- `coverage_with_filter_fast` — one dataset with ten fresh line and MC/DC measurements per budget (100%, 75%, 50%, 25%). The figure shows coverage by budget and files kept for line, MC/DC, and joint adequacy. Columns are Verilator, Icarus, and Both. The rows show line coverage, MC/DC coverage, and adequacy. The Both column contains joint-tool adequacy results.
 - `coverage_with_filter_panhard` — one column per dataset with diversity and its residual, line coverage, and MC/DC coverage. Instrumented Icarus and Verilator run on every subset in the full trace, including steps past the marked Panhard stop. Set `"tools": []` for coverage experiments to use the built-in tools.
 
-The pure random baseline uses seed 0 and sorted filenames to reproduce the same subsets in all three experiments. Each experiment measures the full set and every removal through two files.
+The pure random baseline uses sorted filenames and a configurable starting seed (default 0). Score and issue experiments run ten consecutive seeds and plot the minimum and maximum at each remaining-file count. Coverage uses the starting seed. Each experiment measures the full set and every removal through two files.
 
-- `score_for_pure_random` plots PanHard, Levassor, Poisson and NCD1 diversity.
+- `score_for_pure_random` plots Panhard, Levassor, Poisson and NCD1 diversity, plus the Panhard residual. Vertical bands span the first Panhard decrease, first Levassor decrease and maximum Panhard plus residual across runs.
 - `coverage_with_filter_pure_random` plots line and MC/DC coverage for Verilator and Icarus at each remaining file count.
 - `issues_after_filter_pure_random` plots total matches and distinct diagnostic IDs against the percentage of files remaining.
 
@@ -39,7 +39,7 @@ All three Panhard-filter families (score, coverage and issues) require `"options
 
 Coverage experiments require matching MC/DC-capable Clang and LLVM tools plus `jq`. Each draw runs independently. The runner merges its raw profiles with `llvm-profdata merge` and reads the line and MC/DC percentages from one `llvm-cov export -summary-only` report per analyzer.
 
-The measure plots use consistent colors for Panhard (blue), Levassor (orange), Poisson (green), and NCD1 (red). Coverage plots use Icarus `C0` and Verilator `C1`. The shared-suite column in `coverage_with_filter` uses purple.
+The measure plots use consistent colors for Panhard (blue), Levassor (orange), Poisson (green), and NCD1 (red). Coverage plots use Icarus `C0` and Verilator `C1`. The shared-suite column in `coverage_with_filter_fast` uses purple.
 Spawned workers are capped at 4 GiB so a runaway score cannot take down the GitHub runner.
 
 Every experiment produces an interactive Plotly figure. **Fit to data** adjusts each Y-axis to its observations. **Fit to scale** shows 0–100% on coverage and files-kept panels and 0–1 on normalized score panels. Each job artifact includes a self-contained HTML preview of its assigned measurements. Open `<job-id>.html` offline to inspect the job, including any gaps for failed measurements. The accompanying JSON records use the same record fields: `experiment`, `measurement`, `dataset`, `column`, and `payload`. The payload holds the measurements specific to that experiment type. The gallery aggregates only the JSON records to build the full experiment figure.
@@ -48,7 +48,7 @@ Every experiment produces an interactive Plotly figure. **Fit to data** adjusts 
 
 Assign each full experiment ID to one group in `.github/workflows/experiments.yml`. Each group calls `run-experiments.yml` with its own JSON list. SpreadEm checks each expanded matrix against the 256-job limit. To add a group, add another call and include its job and planning output in the gallery dependencies and condition. Disabled experiments stay in the lists and generate zero CI jobs.
 
-Ordinary score jobs run one dataset and scoring tool. Filter-score jobs run one dataset with all scorers, budgets or filtering steps. Timing runs Panhard and FAST independently per dataset. Coverage and issue experiments run as whole experiments. The gallery collects all completed artifacts and shows gaps for missing measurements.
+Ordinary score jobs run one dataset and scoring tool. Filter-score jobs run one dataset with all scorers. CI schedules each pure-random score seed independently so its full removal sequence can finish in one job. Timing runs Panhard and FAST independently per dataset. Coverage and issue experiments run as whole experiments. The gallery collects all completed artifacts and shows gaps for missing measurements.
 
 ```bash
 uv run python -m experiment_runner matrix --ids '["00_algo_similar_vs_diverse"]'
@@ -56,7 +56,7 @@ uv run python -m experiment_runner worker 00_algo_similar_vs_diverse.1 --results
 uv run python -m experiment_runner aggregate --results-dir results --output-dir output
 ```
 
-Use a fresh results directory for each run. Keep generated gallery HTML and its sibling `plotly.min.js` together.
+To resume a seeded score or issue experiment, reuse its results directory. Each completed seed is checkpointed. The local `run` command keeps these checkpoints under `output/results/`. Use a fresh directory for an independent measurement. Keep generated gallery HTML and its sibling `plotly.min.js` together.
 
 ## Experiment gallery
 

@@ -1,14 +1,15 @@
+import fcntl
 import sys
 from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .config import ConfigError, Experiment, PURE_RANDOM_TYPES, TIMING_TYPE
-from .coverage_with_filter import run_coverage_with_filter
+from .config import REPEATED_RANDOM_TYPES, ConfigError, Experiment, PURE_RANDOM_TYPES, TIMING_TYPE, random_seeds
+from .coverage_with_filter_fast import run_coverage_with_filter_fast
 from .coverage_with_filter_panhard import run_coverage_with_filter_panhard
 from .measurements import Measurement
 from .paths import dataset_dir, load_score
-from .results import write_cell
+from .results import collect_cells, for_seed, merge_runs, subset_digest, validate_payload, write_cell
 from .score_for_fastr import run_score_for_fastr
 from .score_for_panhard import run_score_for_panhard
 from .score_for_random_filter import run_score_for_random_filter
@@ -44,22 +45,62 @@ def compute_measurement(exp, dataset, columns, root, scratch):
         from .issues_after_filter_panhard import run_issues_after_filter_panhard
 
         result = run_issues_after_filter_panhard(subset, root, output_dir=scratch)
-    elif exp.type == "coverage_with_filter":
-        result = run_coverage_with_filter(subset, root, **options)
+    elif exp.type == "coverage_with_filter_fast":
+        result = run_coverage_with_filter_fast(subset, root, **options)
     else:
         result = run_coverage_with_filter_panhard(subset, root, ranking=exp.options["ranking"], **options)[dataset]
     return dict.fromkeys(columns, result)
+
+
+def _run_seeded(exp, job, dataset, root, directory, scratch):
+    from . import pure_random
+
+    directory.mkdir(parents=True, exist_ok=True)
+    base_id = job.id.rsplit(".seed-", 1)[0] if job.seed is not None else job.id
+    with (directory / f"{base_id}.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        cells = collect_cells(exp, directory)
+        data = merge_runs(*(cells[dataset, col] for col in job.columns))
+        completed = {run["seed"] for run in data["runs"]}
+        if completed:
+            initial = data["runs"][0]["steps"][0]
+            paths = [p for p in dataset_dir(root, dataset).iterdir() if p.is_file()]
+            digest = initial.get("subset_digest")
+            if len(paths) != initial["remaining_count"] or (digest and subset_digest(paths) != digest):
+                raise ValueError(f"{dataset}: initial set differs from saved runs")
+        matches = None
+        requested = random_seeds(exp) if job.seed is None else (job.seed,)
+        pending = [seed for seed in requested if seed not in completed]
+        for seed in pending:
+            if exp.type == "issues_after_filter_pure_random" and matches is None:
+                paths = pure_random.filter_dir(dataset_dir(root, dataset), seed=seed).steps[0].remaining
+                matches = {tool: pure_random.collect_matches(tool, paths, scratch)
+                           for tool, _, _ in pure_random.ANALYZERS}
+            run = pure_random.run_dataset(exp, dataset, root, scratch, seed=seed, matches=matches)
+            validate_payload(exp, job.columns[0], run)
+            data = merge_runs(data, run)
+            for col in job.columns:
+                write_cell(directory, exp, job, dataset, col, for_seed(data, job.seed))
+        # Repair a partially written final seed across report columns.
+        for col in job.columns:
+            if not pending and for_seed(cells[dataset, col], job.seed) != for_seed(data, job.seed):
+                write_cell(directory, exp, job, dataset, col, for_seed(data, job.seed))
 
 
 def run_worker(exp: Experiment, job: Measurement, root: Path, directory: Path) -> None:
     for dataset in job.datasets:
         try:
             with TemporaryDirectory() as scratch:
+                if exp.type in REPEATED_RANDOM_TYPES:
+                    _run_seeded(exp, job, dataset, root, directory, Path(scratch))
+                    continue
                 results = compute_measurement(exp, dataset, job.columns, root, Path(scratch))
         except (ConfigError, ImportError):
             raise
         except Exception as exc:
             print(f"{job.id} / {dataset}: {exc}", file=sys.stderr, flush=True)
+            if exp.type in REPEATED_RANDOM_TYPES:
+                raise
             results = dict.fromkeys(job.columns)
         for column in job.columns:
             write_cell(directory, exp, job, dataset, column, results[column])

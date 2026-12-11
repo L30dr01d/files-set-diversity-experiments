@@ -12,7 +12,7 @@ def test_catalog_groups():
     for exp in experiments:
         prefix = int(exp.id[:2])
         groups[(prefix > 4) + (prefix > 17)].append(exp.id)
-    assert [len(matrix_payload(experiments, ids)["include"]) for ids in groups] == [100, 78, 74]
+    assert [len(matrix_payload(experiments, ids)["include"]) for ids in groups] == [100, 78, 99]
     assert matrix_payload(experiments, []) == {"include": []}
     for invalid in [["unknown"], groups[0] * 2]:
         with pytest.raises(ConfigError):
@@ -45,7 +45,7 @@ def test_worker_resolves_in_selected_experiment_when_global_matrix_overflows(tmp
     from experiment_runner.config import Experiment
 
     large = Experiment("alpha", "measure_per_set", "Large", tuple(map(str, range(257))), ("m",))
-    other = Experiment("alpha--1", "coverage_with_filter", "Coverage", ("d",), ())
+    other = Experiment("alpha--1", "coverage_with_filter_fast", "Coverage", ("d",), ())
     with pytest.raises(ValueError, match="256"):
         matrix_payload([large, other], ["alpha"])
     assert matrix_payload([large, other], [other.id])["include"][0]["id"] == other.id

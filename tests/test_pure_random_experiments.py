@@ -40,7 +40,7 @@ def test_reports_share_subsets(tmp_path, monkeypatch):
             assert all(list(t.x) == [5, 4, 3, 2] for t in fig.data)
             assert not fig.layout.shapes
         if exp.type.startswith("issues"):
-            assert len(fig.data) == 6
+            assert len(fig.data) == 12
             assert data["steps"][-1]["issues"]["iverilog"]["unique"] == 3
         if exp.type.startswith("score"):
             assert set(data["steps"][0]["measures"]) == set(columns)
@@ -59,3 +59,120 @@ def test_panhard_scores_resolved_files(tmp_path, monkeypatch):
 
     monkeypatch.setattr(pure_random, "rank_set", rank)
     assert pure_random._score_and_residual([alias]) == (0.6, 0.1)
+
+
+def test_seeded_checkpoints_resume(tmp_path, monkeypatch):
+    from experiment_runner.measurements import measurements
+    from experiment_runner.results import collect_cells, subset_digest, write_cell
+    from experiment_runner.worker import run_worker
+
+    exp = next(e for e in load_experiments(Path("experiments.json")) if e.type == "score_for_pure_random")
+    job = measurements(exp)[0]
+    folder = tmp_path / "datasets" / job.datasets[0]
+    folder.mkdir(parents=True)
+    for name in ("a.sv", "b.sv"):
+        (folder / name).touch()
+    digest = subset_digest(folder.iterdir())
+    calls = []
+
+    def measure(exp, dataset, root, scratch, *, seed, matches=None):
+        calls.append(seed)
+        if seed == 5 and calls.count(5) == 1:
+            raise RuntimeError("interrupted")
+        return {"seed": seed, "stop_count": 2, "steps": [
+            {"remaining_count": 2, "subset_digest": digest,
+             "measures": {t: {"value": 1, "residual": 0} for t in exp.tools}}
+        ]}
+
+    # A legacy seed can survive in only one report column after interruption.
+    legacy = measure(exp, job.datasets[0], tmp_path, tmp_path, seed=0)
+    write_cell(tmp_path, exp, job, job.datasets[0], job.columns[0], legacy)
+    calls.clear()
+    monkeypatch.setattr(pure_random, "run_dataset", measure)
+    import pytest
+    with pytest.raises(RuntimeError, match="interrupted"):
+        run_worker(exp, job, tmp_path, tmp_path)
+    run_worker(exp, job, tmp_path, tmp_path)
+    data = collect_cells(exp, tmp_path)[next(job.cells())]
+    assert [r["seed"] for r in data["runs"]] == list(range(10))
+    assert calls == [1, 2, 3, 4, 5, 5, 6, 7, 8, 9]
+    (folder / "a.sv").rename(folder / "c.sv")
+    with pytest.raises(ValueError, match="initial set"):
+        run_worker(exp, job, tmp_path, tmp_path)
+
+
+def test_random_score_landmark_ranges():
+    exp = next(e for e in load_experiments(Path("experiments.json")) if e.type == "score_for_pure_random")
+    runs = []
+    for seed, values in enumerate(([2, 1, 0], [1, 2, 0])):
+        runs.append(dict(seed=seed, steps=[dict(remaining_count=4-i, measures={
+            tool: dict(value=v, residual=0) for tool in exp.tools
+        }) for i, v in enumerate(values)]))
+    fig = build_figure(exp, {(exp.datasets[0], col): {"runs": runs} for col in exp.tools})
+    assert {s.name: (s.x0, s.x1) for s in fig.layout.shapes} == {
+        "first panhard decrease": (2, 3), "first levassor decrease": (2, 3),
+        "Maximum Panhard + residual": (3, 4),
+    }
+    assert any(trace.fill == "tonexty" for trace in fig.data)
+
+
+def test_seeded_checkpoints_require_the_same_initial_set():
+    import pytest
+    from experiment_runner.results import merge_runs
+
+    def draw(seed, count, digest):
+        return dict(seed=seed, steps=[dict(remaining_count=count, subset_digest=digest)])
+
+    for run in (draw(1, 4, "abc"), draw(1, 5, "xyz")):
+        with pytest.raises(ValueError, match="initial set"):
+            merge_runs(draw(0, 5, "abc"), {"runs": [run]})
+
+
+def test_score_seed_jobs_aggregate_without_overwriting_other_draws(tmp_path, monkeypatch):
+    from experiment_runner.cli import matrix_payload
+    from experiment_runner.measurements import ci_measurements
+    from experiment_runner.results import collect_cells, subset_digest
+    from experiment_runner.worker import run_worker
+
+    exp = next(e for e in load_experiments(Path("experiments.json")) if e.type == "score_for_pure_random")
+    exp = replace(exp, datasets=("suite",), options={"seed": -2})
+    jobs = list(ci_measurements(exp))
+    rows = matrix_payload([exp])["include"]
+    assert [job.seed for job in jobs] == list(range(-2, 8))
+    assert len({row["id"] for row in rows}) == 10
+    folder = tmp_path / "datasets/suite"
+    folder.mkdir(parents=True)
+    for name in ("a.sv", "b.sv"):
+        (folder / name).touch()
+
+    measured = []
+    def draw(exp, dataset, root, scratch, *, seed, matches=None):
+        measured.append(seed)
+        return dict(seed=seed, stop_count=2, steps=[dict(
+            remaining_count=2, subset_digest=subset_digest(folder.iterdir()),
+            measures={t: dict(value=1, residual=.1) for t in exp.tools},
+        )])
+
+    monkeypatch.setattr(pure_random, "run_dataset", draw)
+    for job in [jobs[1], jobs[0], jobs[1]]:
+        run_worker(exp, job, tmp_path, tmp_path)
+    assert measured == [-1, -2]
+    for data in collect_cells(exp, tmp_path).values():
+        assert [r["seed"] for r in data["runs"]] == [-2, -1]
+
+
+def test_remeasured_seed_keeps_one_draw_when_only_runtime_varies():
+    from copy import deepcopy
+    import pytest
+    from experiment_runner.results import merge_runs
+
+    draw = dict(seed=0, steps=[dict(remaining_count=2, subset_digest="ab", measures={
+        "ncd1-measure": dict(value=1.5, seconds=0.1, peak_memory_mib=2)
+    })])
+    other = deepcopy(draw)
+    measurement = other["steps"][0]["measures"]["ncd1-measure"]
+    measurement.update(seconds=0.2, peak_memory_mib=3)
+    assert merge_runs(draw, other) == {"runs": [draw]}
+    measurement["value"] = 0.9
+    with pytest.raises(ValueError, match="conflicting result"):
+        merge_runs(draw, other)

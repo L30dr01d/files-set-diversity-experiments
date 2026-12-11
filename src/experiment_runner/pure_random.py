@@ -27,16 +27,17 @@ def panhard_values(paths):
     return (None, None) if result is None else result
 
 
-def run_dataset(exp, dataset, root, scratch):
+def run_dataset(exp, dataset, root, scratch, *, seed=None, matches=None):
     directory = dataset_dir(root, dataset)
-    seed = exp.options.get("seed", 0)
+    if seed is None:
+        seed = exp.options.get("seed", 0)
     trace = filter_dir(directory, seed=seed, dont_stop=True)
     steps = []
     if exp.type == "score_for_pure_random":
         scorers = {name: load_score(name) for name in exp.tools if name != PANHARD}
-    else:
+    elif matches is None:
         ensure_analyzers()
-    if exp.type == "issues_after_filter_pure_random":
+    if exp.type == "issues_after_filter_pure_random" and matches is None:
         matches = {tool: collect_matches(tool, trace.steps[0].remaining, scratch)
                    for tool, _, _ in ANALYZERS}
     for index, step in enumerate(trace.steps):

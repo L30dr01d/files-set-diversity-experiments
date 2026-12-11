@@ -11,6 +11,8 @@ PANHARD_TYPES = frozenset({
     TIMING_TYPE, "score_for_panhard", "issues_after_filter_panhard", "coverage_with_filter_panhard",
 })
 
+REPEATED_RANDOM_TYPES = frozenset({"score_for_pure_random", "issues_after_filter_pure_random"})
+
 PURE_RANDOM_TYPES = frozenset({
     "score_for_pure_random", "coverage_with_filter_pure_random", "issues_after_filter_pure_random",
 })
@@ -24,7 +26,7 @@ KNOWN_TYPES = frozenset(
         "score_for_fastr",
         "score_for_random_filter",
         "issues_after_filter_fast",
-        "coverage_with_filter",
+        "coverage_with_filter_fast",
     }
 )
 
@@ -45,6 +47,11 @@ class Experiment:
     tools: tuple[str, ...]
     disable_reason: str | None = None
     options: dict = field(default_factory=dict)
+
+
+def random_seeds(experiment: Experiment) -> range:
+    start = experiment.options.get("seed", 0)
+    return range(start, start + 10)
 
 
 def _require_nonempty_str(value: object, field: str) -> str:
@@ -89,6 +96,8 @@ def parse_config(payload: dict) -> list[Experiment]:
             raise ConfigError(f"duplicate id: {exp_id}")
         seen.add(exp_id)
         exp_type = _require_nonempty_str(raw.get("type"), "type")
+        if exp_type == "coverage_with_filter":
+            exp_type = "coverage_with_filter_fast"
         if exp_type not in KNOWN_TYPES:
             raise ConfigError(f"unknown type: {exp_type}")
         if not re.fullmatch(r"[A-Za-z0-9_-]+", exp_id):

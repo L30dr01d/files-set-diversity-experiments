@@ -7,9 +7,9 @@ from collections.abc import Sequence
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from experiment_runner.config import ConfigError, Experiment, TIMING_TYPE, load_config
+from experiment_runner.config import ConfigError, Experiment, REPEATED_RANDOM_TYPES, TIMING_TYPE, load_config
 from experiment_runner.plotly_figures import render, render_job_preview
-from experiment_runner.measurements import measurements
+from experiment_runner.measurements import ci_measurements, measurements
 from experiment_runner.worker import run_worker
 
 
@@ -29,7 +29,7 @@ def matrix_payload(experiments: Sequence[Experiment], ids=None) -> dict:
             raise ConfigError(f"unknown experiment: {exp_id}")
         exp = by_id[exp_id]
         if exp.disable_reason is None:
-            for job in measurements(exp):
+            for job in ci_measurements(exp):
                 row = dict(id=job.id, experiment_id=exp.id, type=exp.type)
                 if exp.type == TIMING_TYPE:
                     row["timing_tool"] = job.columns[0]
@@ -61,7 +61,8 @@ def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
             exp_id = args.job_id.partition(".")[0]
             exp = next((e for e in experiments if e.id == exp_id and not e.disable_reason), None)
             if exp is not None:
-                for job in measurements(exp):
+                jobs = ci_measurements(exp) if ".seed-" in args.job_id else measurements(exp)
+                for job in jobs:
                     if job.id == args.job_id:
                         run_worker(exp, job, root, args.results_dir)
                         render_job_preview(exp, job, args.results_dir)
@@ -84,9 +85,10 @@ def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
         if match is None:
             raise ConfigError(f"unknown id: {args.experiment_id}")
         with TemporaryDirectory() as tmp:
+            directory = root / "output" / "results" if match.type in REPEATED_RANDOM_TYPES else Path(tmp)
             for job in measurements(match):
-                run_worker(match, job, root, Path(tmp))
-            render(match, Path(tmp), root / "output")
+                run_worker(match, job, root, directory)
+            render(match, directory, root / "output")
         return 0
     except Exception as exc:  # noqa: BLE001
         print(f"error: {exc}", file=sys.stderr)

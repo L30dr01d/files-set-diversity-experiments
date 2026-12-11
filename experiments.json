@@ -375,7 +375,7 @@
         "017_different_sv_cut_from_003_10",
         "004_similar_sv_subjective_50",
         "020_similar_sv_cut_from_004_10",
-        "021_duplicates_sv_5x2_cut_from_004_10"
+        "021_duplicates_sv_5x2_cut_from_004_10",
         "073_sv-test_cut_first_150",
         "009_random_sv_150",
         "011_duplicates_sv_75x2_150",
@@ -401,7 +401,7 @@
         "017_different_sv_cut_from_003_10",
         "004_similar_sv_subjective_50",
         "020_similar_sv_cut_from_004_10",
-        "021_duplicates_sv_5x2_cut_from_004_10"
+        "021_duplicates_sv_5x2_cut_from_004_10",
         "073_sv-test_cut_first_150",
         "009_random_sv_150",
         "011_duplicates_sv_75x2_150",
@@ -415,7 +415,7 @@
     },
     {
       "id": "22_coverage_wih_filter_random_sv",
-      "type": "coverage_with_filter",
+      "type": "coverage_with_filter_fast",
       "title": "Coverage for random 50, filtered by FAST-R",
       "datasets": [
         "001_random_sv_50"
@@ -424,7 +424,7 @@
     },
     {
       "id": "23_coverage_wih_filter_duplicates",
-      "type": "coverage_with_filter",
+      "type": "coverage_with_filter_fast",
       "title": "Coverage for duplicates, filtered by FAST-R",
       "datasets": [
         "018_duplicates_001_sv_100"
@@ -433,7 +433,7 @@
     },
     {
       "id": "24_coverage_wih_filter_otk",
-      "type": "coverage_with_filter",
+      "type": "coverage_with_filter_fast",
       "title": "Coverage for otk, filtered by FAST-R",
       "datasets": [
         "074_random_otk_50"
@@ -442,7 +442,7 @@
     },
     {
       "id": "25_coverage_wih_filter_sv_tests",
-      "type": "coverage_with_filter",
+      "type": "coverage_with_filter_fast",
       "title": "Coverage for sv-tests, filtered by FAST-R",
       "datasets": [
         "072_sv-tests_1028"

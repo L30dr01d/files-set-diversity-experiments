@@ -6,6 +6,7 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from random import Random
 
+from experiment_runner.plot_numbers import format_matplotlib
 from experiment_runner.config import Experiment
 from experiment_runner.results import subset_digest
 from experiment_runner.paths import dataset_dir, load_score
@@ -310,4 +311,4 @@ def plot_steps_grid(results: dict, experiment: Experiment):
                 fontsize=8,
             )
         ax.grid(axis="y", alpha=0.3)
-    return fig
+    return format_matplotlib(fig)

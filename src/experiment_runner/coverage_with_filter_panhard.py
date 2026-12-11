@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from experiment_runner.plot_numbers import format_matplotlib
 from experiment_runner.config import Experiment
 from experiment_runner.instrumented_analyzers import (
     ANALYZERS,
@@ -11,7 +12,7 @@ from experiment_runner.instrumented_analyzers import (
     default_run_set,
     ensure_analyzers,
 )
-from experiment_runner.plotting import RESIDUAL_COLOR, plot_residual, tool_color
+from experiment_runner.plotting import RESIDUAL_COLOR, first_decrease_position, plot_residual, tool_color
 from experiment_runner.paths import dataset_dir
 from experiment_runner.score_for_fastr import list_basenames
 from experiment_runner.score_for_panhard import FilterFn, timed_panhard_filter
@@ -117,12 +118,13 @@ def plot_panhard_coverage(results: dict, experiment: Experiment) -> Figure:
             if peak is not None:
                 ax.axvline(peak, color=RESIDUAL_COLOR, linewidth=4, label="Maximum Panhard + residual")
             ax.bar(counts, [step["coverage"][tool][metric] for step in steps], color=color)
+        first = first_decrease_position(counts, scores)
         for axis in [diversity, *(ax for ax, *_ in panels)]:
-            axis.axvline(
-                payload["stop_count"], color=tool_color("panhard-measure", 0), linestyle="--", label="first panhard decrease"
-            )
+            if first is not None:
+                axis.axvline(first, color=tool_color("panhard-measure", 0), linestyle="--",
+                             label="first panhard decrease")
             axis.grid(axis="y", alpha=0.3)
         diversity.legend(fontsize=8)
         diversity.set_xlim(max(counts) + 0.5, min(counts) - 0.5)
         diversity.xaxis.set_major_locator(MaxNLocator(nbins=8, integer=True))
-    return fig
+    return format_matplotlib(fig)

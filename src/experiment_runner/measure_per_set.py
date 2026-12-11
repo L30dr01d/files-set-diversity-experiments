@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
+from experiment_runner.plot_numbers import format_matplotlib
 from experiment_runner.config import Experiment
 from experiment_runner.paths import dataset_dir, load_score
 from experiment_runner.plotting import tool_color
@@ -124,4 +125,4 @@ def plot_bars(results: dict, experiment: Experiment):
         ax.set(title=dataset, xlabel="Measure", ylabel="Score")
         ax.set_ylim(0.0, 1.18)
         ax.grid(axis="y", alpha=0.3)
-    return fig
+    return format_matplotlib(fig)
