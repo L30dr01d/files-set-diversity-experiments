@@ -21,6 +21,7 @@ KNOWN_TYPES = frozenset(
     {
         *PANHARD_TYPES,
         *PURE_RANDOM_TYPES,
+        "mutations",
         "score_per_measure",
         "measure_per_set",
         "score_for_fastr",
@@ -107,8 +108,12 @@ def parse_config(payload: dict) -> list[Experiment]:
             raise ConfigError("options must be an object")
         if exp_type in PANHARD_TYPES and options.get("ranking") not in ("dpi", "rni"):
             raise ConfigError(f"{exp_type} requires options.ranking of dpi or rni")
-        if exp_type in PURE_RANDOM_TYPES and type(options.get("seed", 0)) is not int:
+        if exp_type == "mutations":
+            options = {"seed": 0, **options}
+        if (exp_type in PURE_RANDOM_TYPES or exp_type == "mutations") and type(options.get("seed", 0)) is not int:
             raise ConfigError(f"{exp_type} requires an integer seed")
+        if exp_type == "mutations" and not 0 <= options["seed"] < 2**32:
+            raise ConfigError("mutations requires a seed between 0 and 4294967295")
         datasets = _require_name_tuple(raw.get("datasets"), "datasets")
         tools = _require_name_tuple(raw.get("tools"), "tools", allow_empty=True)
         if len(set(datasets)) != len(datasets) or len(set(tools)) != len(tools):
@@ -117,7 +122,7 @@ def parse_config(payload: dict) -> list[Experiment]:
             raise ConfigError(f"{exp_id}: missing tools")
         if exp_type == TIMING_TYPE and tools:
             raise ConfigError(f"{exp_type} takes datasets and no tools")
-        if exp_type.startswith("issues_after_filter_") and (len(datasets) != 1 or tools):
+        if (exp_type == "mutations" or exp_type.startswith("issues_after_filter_")) and (len(datasets) != 1 or tools):
             raise ConfigError(f"{exp_type} takes exactly one dataset and no tools")
         experiments.append(
             Experiment(
@@ -144,6 +149,8 @@ def validate_paths(root: Path, experiments: Sequence[Experiment]) -> None:
             path = root / "datasets" / name
             if not path.is_dir():
                 raise ConfigError(f"dataset directory missing: {name}")
+            if exp.type == "mutations" and sum(p.is_file() for p in path.glob("*.sv")) < 2:
+                raise ConfigError(f"{name}: mutations requires at least two .sv files")
         for name in exp.tools:
             if Path(name).name != name or name in (".", ".."):
                 raise ConfigError(f"invalid tool: {name}")

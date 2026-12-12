@@ -115,12 +115,20 @@ const base = import.meta.env.BASE_URL;
   }
   .zoomable-plot:not([data-zoomed]) .plot-scroll { overflow: hidden; }
   .plot-scroll:focus-visible { outline: 2px solid var(--pico-primary); }
-  .frame-size { position: relative; width: 100%; height: 100%; margin-inline: auto; overflow: hidden; }
+  .frame-size {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    margin-inline: auto;
+    overflow: clip;
+    border-radius: .625rem;
+  }
   .frame-size::after {
     content: '';
     position: absolute;
     inset: 0;
     border: 1px solid var(--pico-muted-color);
+    border-radius: inherit;
     pointer-events: none;
   }
   .plot-scroll iframe { position: absolute; inset: 0 auto auto 0; transform-origin: top left; border: 0; width: 100%; height: 100%; }
@@ -177,42 +185,69 @@ const base = import.meta.env.BASE_URL;
     let zoomPercent = 100;
     let dimension: string | undefined;
     const changeZoom = () => {
-      const doc = frame?.contentDocument;
-      if (doc?.body) {
+      const width = image ? image.naturalWidth : Math.max(1100, viewport.offsetWidth);
+      let height = image ? image.naturalHeight : viewport.offsetHeight;
+      if (!width || !height) return;
+      if (frame) {
+        const doc = frame.contentDocument;
+        const graph = doc?.querySelector<HTMLElement & {layout?: {height?: number}}>('.js-plotly-plot');
+        if (!doc || !graph) return;
         doc.documentElement.style.overflow = 'hidden';
         doc.body.style.overflow = 'hidden';
         doc.body.style.margin = '0';
+
+        // Start responsive plots at the available size, independent of the
+        // previous zoom and its scrollbars. Plotly can set a fixed CSS height
+        // even when layout.height is absent.
+        frame.style.width = width + 'px';
+        frame.style.height = height + 'px';
+        // During resize the previous responsive SVG can briefly overflow
+        // its container. Let Plotly shrink it to the new viewport.
+        const responsive = graph.offsetHeight === height && !graph.layout?.height;
+        height = responsive ? height : Math.max(doc.body.scrollHeight, graph.offsetTop + graph.scrollHeight);
+        if (!height) return;
+        frame.style.height = height + 'px';
       }
-      const graph = doc?.querySelector<HTMLElement & {layout?: {height?: number}}>('.js-plotly-plot');
-      const width = image ? image.naturalWidth : Math.max(1100, viewport.offsetWidth);
-      // The outer viewport stays the same size when scrollbars appear. Size
-      // responsive graphs from it before scaling their iframe to fit.
-      const height = image ? image.naturalHeight : (graph?.layout?.height ?? viewport.offsetHeight);
-      if (!width || !height || (!image && !graph)) return;
-      const byWidth = viewport.clientWidth / width;
-      const byHeight = viewport.clientHeight / height;
-      const fitted = Math.min(byWidth, byHeight);
+
+      // Determine the overflowing axis from the scrollbar-free box. Reserve
+      // its scrollbar before reading the other axis's available space.
+      const widthScale = viewport.offsetWidth / width;
+      const heightScale = viewport.offsetHeight / height;
+      const zoomed = dimension === 'width' ? widthScale > heightScale :
+        dimension === 'height' ? heightScale > widthScale : zoomPercent > 100;
+      plot.toggleAttribute('data-zoomed', zoomed);
+      viewport.style.overflowY = zoomed && dimension === 'width' ? 'scroll' : '';
+      viewport.style.overflowX = zoomed && dimension === 'height' ? 'scroll' : '';
+      const fitted = Math.min(widthScale, heightScale);
       if (!fitted) return;
-      const scale = dimension === 'width' ? byWidth : dimension === 'height' ? byHeight : fitted * zoomPercent / 100;
+      const scale = dimension === 'width' ? viewport.clientWidth / width :
+        dimension === 'height' ? viewport.clientHeight / height : fitted * zoomPercent / 100;
       zoomPercent = Math.round(100 * scale / fitted);
       const target = image ?? frame!.parentElement!;
       target.style.width = Math.floor(width * scale) + 'px';
       target.style.height = Math.floor(height * scale) + 'px';
-      if (frame) {
-        frame.style.width = width + 'px';
-        frame.style.height = height + 'px';
-        frame.style.transform = `scale(${scale})`;
-      }
-      plot.toggleAttribute('data-zoomed', scale > fitted);
+      if (frame) frame.style.transform = `scale(${scale})`;
+      if (!zoomed) viewport.scrollTo(0, 0);
       zoomSlider.max = String(Math.max(500, zoomPercent));
       zoomSlider.value = String(zoomPercent);
       zoomLevel.value = zoomPercent + '%';
       zoomSlider.setAttribute('aria-valuetext', zoomLevel.value);
       fit.setAttribute('aria-disabled', String(zoomPercent === 100));
     };
-    frame?.addEventListener('load', changeZoom);
+    const graphResize = new ResizeObserver(() => requestAnimationFrame(changeZoom));
+    const observeGraph = () => {
+      graphResize.disconnect();
+      const graph = frame?.contentDocument?.querySelector('.js-plotly-plot');
+      if (graph) {
+        graphResize.observe(graph);
+        const svg = graph.querySelector('.svg-container');
+        if (svg) graphResize.observe(svg);
+      }
+      changeZoom();
+    };
+    frame?.addEventListener('load', observeGraph);
     image?.addEventListener('load', changeZoom);
-    new ResizeObserver(changeZoom).observe(viewport);
+    new ResizeObserver(changeZoom).observe(viewport, {box: 'border-box'});
     zoomSlider.addEventListener('input', () => {
       dimension = undefined;
       zoomPercent = zoomSlider.valueAsNumber;
@@ -226,10 +261,11 @@ const base = import.meta.env.BASE_URL;
     for (const button of plot.querySelectorAll<HTMLButtonElement>('[data-dimension]')) {
       button.addEventListener('click', () => {
         dimension = button.dataset.dimension;
+        viewport.scrollTo(0, 0);
         changeZoom();
       });
     }
-    changeZoom();
+    observeGraph();
 
     let drag: { id: number; x: number; y: number } | undefined;
     image?.addEventListener('pointerdown', event => {

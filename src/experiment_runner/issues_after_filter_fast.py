@@ -46,9 +46,13 @@ def file_matches(tool, paths, run_file, output_dir):
     return profiles, matches
 
 
-def diagnostic_ids(tool, path, text):
+def normalize_diagnostics(path, text):
     # Upstream matches top.sv; dataset names can contain commas.
-    return matched_ids(tool, text.replace(f"{path}:", "top.sv:"))
+    return text.replace(f"{path}:", "top.sv:")
+
+
+def diagnostic_ids(tool, path, text):
+    return matched_ids(tool, normalize_diagnostics(path, text))
 
 
 def issue_counts(selected, matches):

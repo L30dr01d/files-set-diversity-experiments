@@ -15,6 +15,11 @@ def subset_digest(paths):
     return sha256(json.dumps(names, ensure_ascii=True).encode()).hexdigest()
 
 
+def cell_path(directory: Path, experiment: Experiment, job: Measurement, dataset: str, column: str) -> Path:
+    position = job.datasets.index(dataset) * len(job.columns) + job.columns.index(column)
+    return directory / experiment.id / f"{job.id}.{position}.json"
+
+
 def write_cell(
     directory: Path,
     experiment: Experiment,
@@ -23,8 +28,7 @@ def write_cell(
     column: str,
     payload: dict | None,
 ) -> None:
-    position = job.datasets.index(dataset) * len(job.columns) + job.columns.index(column)
-    target = directory / experiment.id / f"{job.id}.{position}.json"
+    target = cell_path(directory, experiment, job, dataset, column)
     target.parent.mkdir(parents=True, exist_ok=True)
     record = dict(
         experiment=experiment.id,
@@ -78,7 +82,30 @@ def merge_runs(*payloads):
     return {"runs": [by_seed[seed] for seed in sorted(by_seed)]}
 
 
+def _validate_mutations(experiment, data):
+    from fast_filter import budget_from_percent
+    from .mutation_pipeline import LABELS, SAMPLE_SIZE
+
+    if not isinstance(data, dict) or data.get("labels") != list(LABELS):
+        raise ValueError("invalid mutation categories")
+    files, detected, sampled = (data.get(key) for key in ("files", "detected", "sampled"))
+    for counts in (files, detected):
+        if (not isinstance(counts, list) or len(counts) != len(LABELS)
+                or any(type(n) is not int or n < 0 or n > counts[0] for n in counts)):
+            raise ValueError("invalid mutation counts or subset exceeds Original")
+    if (min(files[:4]) < 2 or files[4] != budget_from_percent(files[0], 50) or not files[5]
+            or (experiment.datasets == ("009_random_sv_150",) and files[0] != 150)):
+        raise ValueError("invalid mutation set sizes")
+    if (detected[0] > SAMPLE_SIZE or not isinstance(sampled, list) or len(sampled) != SAMPLE_SIZE
+            or not all(isinstance(item, str) and item.strip() for item in sampled)
+            or len(set(sampled)) != SAMPLE_SIZE):
+        raise ValueError("expected 100 distinct mutations")
+
+
 def validate_payload(experiment, column, data):
+    if experiment.type == "mutations":
+        _validate_mutations(experiment, data)
+        return
     if data is None:
         return
 

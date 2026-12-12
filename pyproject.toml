@@ -32,7 +32,7 @@ where = ["src"]
 
 [tool.uv.workspace]
 members = ["tools/*", "spreadem"]
-exclude = ["tools/__pycache__"]
+exclude = ["tools/__pycache__", "tools/mutations"]
 
 [tool.uv.sources]
 spreadem = { workspace = true }

@@ -600,6 +600,18 @@
         "001_random_sv_50"
       ],
       "tools": []
+    },
+    {
+      "id": "34_mutations",
+      "type": "mutations",
+      "options": {
+        "seed": 0
+      },
+      "title": "Verilator mutant detection after filtering",
+      "datasets": [
+        "009_random_sv_150"
+      ],
+      "tools": []
     }
   ]
 }

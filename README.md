@@ -42,11 +42,15 @@ Coverage experiments require matching MC/DC-capable Clang and LLVM tools plus `j
 The measure plots use consistent colors for Panhard (blue), Levassor (orange), Poisson (green), and NCD1 (red). Coverage plots use Icarus `C0` and Verilator `C1`. The shared-suite column in `coverage_with_filter_fast` uses purple.
 Spawned workers are capped at 4 GiB so a runaway score cannot take down the GitHub runner.
 
-Every experiment produces an interactive Plotly figure. **Fit to data** adjusts each Y-axis to its observations. **Fit to scale** shows 0–100% on coverage and files-kept panels and 0–1 on normalized score panels. Each job artifact includes a self-contained HTML preview of its assigned measurements. Open `<job-id>.html` offline to inspect the job, including any gaps for failed measurements. The accompanying JSON records use the same record fields: `experiment`, `measurement`, `dataset`, `column`, and `payload`. The payload holds the measurements specific to that experiment type. The gallery aggregates only the JSON records to build the full experiment figure.
+Every experiment produces an interactive Plotly figure. **Fit to data** adjusts each Y-axis to its observations. **Fit to scale** shows 0–100% on coverage and files-kept panels and 0–1 on normalized score panels. Each ordinary job artifact includes a self-contained HTML preview of its assigned measurements. Open `<job-id>.html` offline to inspect the job, including any gaps for failed measurements. The accompanying JSON records use the same record fields: `experiment`, `measurement`, `dataset`, `column`, and `payload`. The payload holds the measurements specific to that experiment type. The gallery aggregates only the JSON records to build the full experiment figure.
+
+In experiments 31 and 33, the thick line shows the median across runs at each remaining file count. Shading spans the minimum and maximum. Hover for all three values and the number of contributing runs. Gaps indicate that no runs supplied a value.
+
+Experiment 31 also marks the first decrease in each of Panhard and Levassor and the peak of Panhard plus residual. Each vertical band spans the observed event positions, with a line at their median. Runs without the event are excluded. Experiment 33 shows issues by percentage of files remaining and sums both tools’ counts within each run before calculating the combined median.
 
 ## Distributing experiments
 
-Assign each full experiment ID to one group in `.github/workflows/experiments.yml`. Each group calls `run-experiments.yml` with its own JSON list. SpreadEm checks each expanded matrix against the 256-job limit. To add a group, add another call and include its job and planning output in the gallery dependencies and condition. Disabled experiments stay in the lists and generate zero CI jobs.
+Assign each ordinary experiment ID to one group in `.github/workflows/experiments.yml`. Each group calls `run-experiments.yml` with its own JSON list. SpreadEm checks each expanded matrix against the 256-job limit. To add a group, add another call and include its job and planning output in the gallery dependencies and condition. Disabled experiments stay in the lists and generate zero CI jobs.
 
 Ordinary score jobs run one dataset and scoring tool. Filter-score jobs run one dataset with all scorers. CI schedules each pure-random score seed independently so its full removal sequence can finish in one job. Timing runs Panhard and FAST independently per dataset. Coverage and issue experiments run as whole experiments. The gallery collects all completed artifacts and shows gaps for missing measurements.
 
@@ -57,6 +61,40 @@ uv run python -m experiment_runner aggregate --results-dir results --output-dir 
 ```
 
 To resume a seeded score or issue experiment, reuse its results directory. Each completed seed is checkpointed. The local `run` command keeps these checkpoints under `output/results/`. Use a fresh directory for an independent measurement. Keep generated gallery HTML and its sibling `plotly.min.js` together.
+
+## Verilator mutations
+
+Experiment `34_mutations` measures how many changes to Verilator each subset still detects. The original set has 150 designs in `009_random_sv_150`. DPI and RNI keep the first peak of Panhard plus residual over the full trace. Pure random draws a size from 2 through 150. FAST++ keeps 75 files and FAST adequate preserves the union of covered lines.
+
+Seed 0 controls random selection and the sample of 100 distinct mutations with positive LLVM coverage. [mull.yml](tools/mutations/mull.yml) pins 18 C++ operators on Verilator’s own source. [build.sh](tools/mutations/build.sh) checks the Mull 0.39.1 packages for LLVM 18.1.3. Both builds use Verilator v5.038 (`f037ac50`). CWM (`febe1701`) uses the bundled rules from `verilog-model` (`0f0f983e`).
+
+### Reproduce on Ubuntu 24.04 amd64
+
+Use Python 3.14, uv and Chrome for SVG export. The first command installs system packages with sudo. Run the Linux smoke checks before starting the full experiment.
+
+```bash
+bash tools/mutations/build.sh install
+sudo apt-get install -y bc xz-utils jq
+export PATH=/usr/lib/llvm-18/bin:$PATH
+MULL_SMOKE=1 uv run --locked --python 3.14 --extra fastr pytest -xvs \
+  tests/test_mutation_build.py tests/test_mutation_ci.py -k smoke
+uv run --locked --python 3.14 --extra fastr python -m experiment_runner run 34_mutations
+```
+
+The smoke checks verify covered and uncovered locations, activate a known mutation through the relocated wrapper and run all stages on four designs with 100 mutants. The full run then builds a baseline and a Mull binary, checks 150 baseline and 150 disabled runs and executes 15,000 mutant observations. Local execution is serial. At the 120-second limit per design, a single mutant could take five hours plus setup. CI runs five independent filters and later one job per mutant. Each execution job downloads the same build archive.
+
+A change in the multiset of matched IDs for one file, an unknown error, a crash or a timeout detects the mutant once in every set containing that file. Missing results, build errors and fewer than 100 eligible mutants block publication. The reusable `run-mutations.yml` workflow publishes only the validated `cells-34_mutations` result to the gallery. Set `disable_reason` to skip this campaign in CI.
+
+### Inspect slow designs, filter peaks and detection reasons
+
+Local outputs include `output/34_mutations.{html,svg}`, subset membership in `output/34_mutations/sets.json` and sampled IDs and build metadata in `manifest.json`. Logs append on retries. Use a fresh directory for independent runs. In CI, download the relevant `mutation-logs-<job>-<index>-<attempt>` artifacts, including those from failed jobs. Check the job summaries for durations, pool size, retained files, detections and timeout rates.
+
+```bash
+cd output/34_mutations/logs
+jq -s 'map(select(.event=="comparison")) | sort_by(-.elapsed_ms) | .[:10] | .[] | [.job,.file,.elapsed_ms]' execute-*.jsonl
+jq 'select(.event=="peak") | [.job,.index,.count]' filter-*.jsonl
+jq 'select(.event=="comparison" and (.reasons|length)>0) | [.mutant,.file,.reasons]' execute-*.jsonl
+```
 
 ## Experiment gallery
 

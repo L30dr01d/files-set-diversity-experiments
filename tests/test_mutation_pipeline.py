@@ -1,0 +1,138 @@
+import json
+import tarfile
+from pathlib import Path
+
+import pytest
+
+from experiment_runner import mutation_pipeline as pipeline
+from experiment_runner.config import Experiment
+from experiment_runner.mutation_build import _digest
+from experiment_runner.mutation_filters import FILTERS, _hashes
+
+
+def observation(*ids, **flags):
+    return dict(dict(ids=list(ids), crash=False, unknown=False, timeout=False), **flags)
+
+
+def test_per_design_swaps():
+    sets = ["ABC", "A", "B", "C", "AB", "A"]
+    base = {name: observation(name) for name in "ABC"}
+    rows = [dict(base, A=observation("x", crash=True)), dict(base, B=observation(timeout=True))]
+    rows += [base] * 98
+    counts = [0] * 6
+    for row in rows:
+        changed = pipeline.differences(base, row)
+        pipeline._count_detections(counts, list(map(set, sets)), changed)
+    assert counts == [2, 1, 1, 0, 2, 1]
+    swapped = dict(base, A=base["B"], B=base["A"])
+    assert pipeline.differences(base, swapped) == {"A": ["ids"], "B": ["ids"]}
+
+
+@pytest.fixture
+def campaign(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    folder = Path("datasets/demo")
+    folder.mkdir(parents=True)
+    names = [f"{letter}.sv" for letter in "ABCD"]
+    for name in names:
+        (folder / name).write_text(name)
+    work = tmp_path / "work"
+    exp = Experiment("demo", "mutations", "demo", ("demo",), ())
+
+    def stage(name, job=""):
+        pipeline.stage(name, exp, work, job)
+
+    def baseline(paths, work, log):
+        return dict(seed=0, files=names, hashes=_hashes(paths),
+                    observations={name: observation(name) for name in names},
+                    lines={name: [0] for name in names}, locations=["a:1"])
+
+    def prepare(base, work, log):
+        binary = work / "bin/verilator_bin"
+        binary.parent.mkdir()
+        binary.write_bytes(b"binary")
+        binary.with_name("verilator").touch()
+        with tarfile.open(work / "build.tar", "w") as archive:
+            archive.add(binary.parent, "bin")
+        mutants = [dict(id=f"cxx_{i}", normalized_id=f"normalized_{i}", hits=1)
+                   for i in range(100)]
+        return dict(mutants=mutants, binary_sha256=_digest(binary),
+                    build_sha256=_digest(work / "build.tar"))
+
+    def observe(path, executable, scratch, mutant, log):
+        assert executable.exists()
+        (scratch / "run.profraw").touch()
+        if mutant == "cxx_0" and path.name in names[:2]:
+            return observation("new", timeout=True, unknown=True)
+        if mutant == "cxx_1" and path.name == "D.sv":
+            return observation(crash=True)
+        return observation(path.name)
+
+    monkeypatch.setattr(pipeline, "build_baseline", lambda work, log: None)
+    monkeypatch.setattr(pipeline, "baseline", baseline)
+    monkeypatch.setattr(pipeline, "prepare", prepare)
+    monkeypatch.setattr(pipeline, "select", lambda name, *args: names[:2])
+    monkeypatch.setattr(pipeline, "observe", observe)
+    stage("baseline")
+    for name in FILTERS:
+        stage("filter", name)
+    stage("gather")
+    stage("prepare")
+    return work, stage
+
+
+def test_stages(campaign):
+    work, stage = campaign
+    for i in range(100):
+        stage("execute", str(i))
+    stage("aggregate")
+    payload = json.loads((work / "payload.json").read_text())
+    assert payload["detected"] == [2, 1, 1, 1, 1, 1]
+    assert payload["files"] == [4, 2, 2, 2, 2, 2]
+    assert payload["sampled"] == [f"normalized_{i}" for i in range(100)]
+    assert not list(work.rglob("*.profraw"))
+    events = [json.loads(line) for line in (work / "logs/execute-0.jsonl").read_text().splitlines()]
+    assert events[-2]["reasons"] == {"ids": 2, "timeout": 2, "unknown": 2}
+    assert len(events[-2]["slowest"]) == 4
+    rows = work / "observations"
+    (rows / "1.json").write_bytes((rows / "0.json").read_bytes())
+    with pytest.raises(ValueError):
+        stage("aggregate")
+    assert not (work / "payload.json").exists()
+    stage("execute", "1")
+    path = rows / "1.json"
+    data = pipeline._read(path)
+    data["observations"].pop("D.sv")
+    data["sha256"] = pipeline._digest(data)
+    path.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="incomplete mutation observations"):
+        stage("aggregate")
+    path.unlink()
+    with pytest.raises(ValueError):
+        stage("aggregate")
+
+
+@pytest.mark.parametrize("filename", ["build.tar", "sets.json", "manifest.json", "design"])
+def test_worker_rejects_mismatch(campaign, filename):
+    work, stage = campaign
+    stage("execute", "0")
+    path = Path("datasets/demo/A.sv") if filename == "design" else work / filename
+    path.write_bytes(path.read_bytes() + b"x")
+    with pytest.raises(ValueError):
+        stage("execute", "0")
+    assert not (work / "observations/0.json").exists()
+
+
+@pytest.mark.parametrize("bad", [observation(123), observation(crash=1), {}, None])
+def test_bad_observations(bad):
+    with pytest.raises(ValueError):
+        pipeline.differences({"A": observation()}, {"A": bad})
+
+
+def test_failed_rerun_invalidates_previous_campaign(campaign, monkeypatch):
+    work, stage = campaign
+    monkeypatch.setattr(pipeline, "CATALOG_SHA256", "bad")
+    with pytest.raises(ValueError, match="catalog"):
+        stage("filter", "dpi")
+    assert not (work / "sets.json").exists()
+    assert not (work / "manifest.json").exists()
