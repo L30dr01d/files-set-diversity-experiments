@@ -119,7 +119,7 @@ def plot_panhard_coverage(results: dict, experiment: Experiment) -> Figure:
             ax.bar(counts, [step["coverage"][tool][metric] for step in steps], color=color)
         for axis in [diversity, *(ax for ax, *_ in panels)]:
             axis.axvline(
-                payload["stop_count"], color="black", linestyle="--", label="Filter stop"
+                payload["stop_count"], color=tool_color("panhard-measure", 0), linestyle="--", label="first panhard decrease"
             )
             axis.grid(axis="y", alpha=0.3)
         diversity.legend(fontsize=8)

@@ -12,7 +12,7 @@ from panhard_filter import FilterResult, FilterStep
 def _experiment() -> Experiment:
     return Experiment(
         id="panhard_plot",
-        type="score_for_panhard_dpi",
+        type="score_for_panhard",
         title="Panhard",
         datasets=("ds_one",),
         tools=("panhard-measure", "levassor-measure"),
@@ -82,7 +82,7 @@ def test_includes_panhard_scores_without_listing_the_tool(tmp_path: Path):
         (files / name).write_text(name)
     experiment = Experiment(
         id="x",
-        type="score_for_panhard_dpi",
+        type="score_for_panhard",
         title="t",
         datasets=("ds_one",),
         tools=("levassor-measure",),
@@ -103,7 +103,7 @@ def test_includes_panhard_scores_without_listing_the_tool(tmp_path: Path):
 def test_plot_always_includes_panhard_measure():
     experiment = Experiment(
         id="x",
-        type="score_for_panhard_dpi",
+        type="score_for_panhard",
         title="t",
         datasets=("ds_one",),
         tools=("levassor-measure",),
@@ -145,7 +145,7 @@ def test_plot_colors_and_stop_line():
                     "remaining_count": 3,
                     "measures": {
                         "panhard-measure": {"value": 0.5, "residual": 0.125},
-                        "levassor-measure": {"value": 0.4},
+                        "levassor-measure": {"value": 0.6},
                     },
                 },
                 {
@@ -165,7 +165,13 @@ def test_plot_colors_and_stop_line():
     assert by_label["levassor-measure"].get_color() == tool_color("levassor-measure", 1)
     assert list(by_label["Residual"].get_ydata()) == [0.125, 0.125]
     assert list(by_label["Maximum Panhard + residual"].get_xdata()) == [0, 0]
-    stop = by_label["Filter stop"]
+    levassor = by_label["first levassor decrease"]
+    assert list(levassor.get_xdata()) == [1, 1]
+    assert levassor.get_color() == by_label["levassor-measure"].get_color()
+    assert levassor.get_linestyle() == "--"
+    assert by_label["Residual"].get_marker() == "None"
+    stop = by_label["first panhard decrease"]
+    assert stop.get_color() == by_label["panhard-measure"].get_color()
     assert list(stop.get_xdata()) == [1, 1]
     assert ax.get_xlabel() == "files count"
     assert [tick.get_text() for tick in ax.get_xticklabels()] == ["", ""]
@@ -221,7 +227,8 @@ def test_cli_dispatches(tmp_path: Path, monkeypatch, ranking):
                 "experiments": [
                     {
                         "id": "ph",
-                        "type": f"score_for_panhard_{ranking}",
+                        "type": "score_for_panhard",
+                        "options": {"ranking": ranking},
                         "title": "t",
                         "datasets": ["ds_one"],
                         "tools": ["panhard-measure"],

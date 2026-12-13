@@ -20,23 +20,26 @@ Experiment types:
 - `measure_per_set` — bar chart per dataset.
 - `score_for_fastr` — FAST++ / FAST-CS budget lines.
 - `score_for_random_filter` — leftover-% boxes; `tools[0]` filters, every tool is plotted.
-- `score_for_panhard_dpi` and `score_for_panhard_rni` — file-count plots using the selected ranking. A shaded band extends one residual on either side of the Panhard measure, and a dashed line marks where filtering would normally stop.
+- `score_for_panhard` — file-count plots using the selected ranking. The dashed residual and vertical decrease markers follow the removal sequence.
+- `issues_after_filter_panhard` — issue counts after each removal using the selected ranking.
 - `issues_after_filter_fast` — one dataset, ten FAST++ draws at 50%, line adequacy and MC/DC adequacy. Each instrumented compiler runs once per file. Boxplots show files retained, total known-issue matches and distinct IDs. The bundled matching rules come from `found_issues` and the compiler command patterns at [verilog-model revision 0f0f983](https://github.com/DepTyCheck/verilog-model/tree/0f0f983edc699b857956f5e836269e970bffc41b/found_issues).
-- `coverage_with_filter` — one dataset with ten fresh line and MC/DC measurements per budget (100%, 75%, 50%, 25%). The figure shows coverage by budget and files kept for line, MC/DC, and joint adequacy. Verilator and Icarus each have a row, followed by a row of adequacy results for a shared suite that preserves coverage in both tools.
-- `coverage_with_filter_panhard_dpi` and `coverage_with_filter_panhard_rni` — one column per dataset with diversity and its residual band, line coverage, and MC/DC coverage. Instrumented Icarus and Verilator run on every subset in the full trace, including steps past the marked Panhard stop. Set `"tools": []` for coverage experiments to use the built-in tools.
+- `coverage_with_filter` — one dataset with ten fresh line and MC/DC measurements per budget (100%, 75%, 50%, 25%). The figure shows coverage by budget and files kept for line, MC/DC, and joint adequacy. Columns are Verilator, Icarus, and Both. The rows show line coverage, MC/DC coverage, and adequacy. The Both column contains joint-tool adequacy results.
+- `coverage_with_filter_panhard` — one column per dataset with diversity and its residual, line coverage, and MC/DC coverage. Instrumented Icarus and Verilator run on every subset in the full trace, including steps past the marked Panhard stop. Set `"tools": []` for coverage experiments to use the built-in tools.
+
+All three Panhard-filter families (score, coverage and issues) require `"options": {"ranking": "dpi"}` or `"options": {"ranking": "rni"}`.
 
 Coverage experiments require matching MC/DC-capable Clang and LLVM tools plus `jq`. Each draw runs independently. The runner merges its raw profiles with `llvm-profdata merge` and reads the line and MC/DC percentages from one `llvm-cov export -summary-only` report per analyzer.
 
-The measure plots use consistent colors for Panhard (blue), Levassor (orange), Poisson (green), and NCD1 (red). Coverage plots use Icarus `C0` and Verilator `C1`. The shared-suite row in `coverage_with_filter` uses `C2`.
+The measure plots use consistent colors for Panhard (blue), Levassor (orange), Poisson (green), and NCD1 (red). Coverage plots use Icarus `C0` and Verilator `C1`. The shared-suite column in `coverage_with_filter` uses purple.
 Spawned workers are capped at 4 GiB so a runaway score cannot take down the GitHub runner.
 
-Every experiment produces an interactive Plotly figure. **Fit to data** adjusts each Y-axis to its observations. **Full range** shows 0–100% on coverage and files-kept panels and 0–1 on normalized score panels. Each job artifact includes a self-contained HTML preview of its assigned measurements. Open `<job-id>.html` offline to inspect the job, including any gaps for failed measurements. The accompanying JSON records use the same record fields: `experiment`, `cluster`, `dataset`, `column`, and `payload`. The payload holds the measurements specific to that experiment type. The gallery aggregates only the JSON records to build the full experiment figure.
+Every experiment produces an interactive Plotly figure. **Fit to data** adjusts each Y-axis to its observations. **Fit to scale** shows 0–100% on coverage and files-kept panels and 0–1 on normalized score panels. Each job artifact includes a self-contained HTML preview of its assigned measurements. Open `<job-id>.html` offline to inspect the job, including any gaps for failed measurements. The accompanying JSON records use the same record fields: `experiment`, `cluster`, `dataset`, `column`, and `payload`. The payload holds the measurements specific to that experiment type. The gallery aggregates only the JSON records to build the full experiment figure.
 
 ## Clustered experiments
 
 Run `uv run python -m experiment_runner editor` from the repository root. Select an experiment, choose a job, check datasets and tools, then **Apply assignment**. Download the validated JSON and replace `experiments.json` when ready. Each rectangle creates one Actions job. Unassigned combinations are omitted. The editor counts all enabled jobs, including legacy entries, against the 256-job matrix limit.
 
-The first clustered figure, `16_deptycheck`, plots 60 measurements together across its configured jobs. CI uploads completed cells before aggregation. A missing worker artifact leaves its planned cells empty. Each figure has its own **Fit to data** and **Full range** controls. Keep the generated HTML and its sibling `plotly.min.js` together.
+The first clustered figure, `16_deptycheck`, plots 60 measurements together across its configured jobs. CI uploads completed cells before aggregation. A missing worker artifact leaves its planned cells empty. Each figure has its own **Fit to data** and **Fit to scale** controls. Keep the generated HTML and its sibling `plotly.min.js` together.
 
 ```bash
 uv run python -m experiment_runner run 16_deptycheck

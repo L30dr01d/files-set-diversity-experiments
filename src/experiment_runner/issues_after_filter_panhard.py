@@ -33,7 +33,7 @@ def run_issues_after_filter_panhard(experiment, root, *, output_dir,
     paths = [p.resolve() for p in list_test_files(dataset_dir(root, dataset)) if p.suffix.lower() == ".sv"]
     if not paths:
         raise ValueError(f"no SystemVerilog files in {dataset}")
-    ranking = experiment.type.rsplit("_", 1)[1]
+    ranking = experiment.options["ranking"]
     trace = timed_panhard_filter(paths, ranking, filter_fn=filter_fn)
     if trace is None:
         return {"steps": None, "stop_count": None}

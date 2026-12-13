@@ -8,8 +8,8 @@ import { test } from 'node:test';
 
 const site = fileURLToPath(new URL('../', import.meta.url));
 const entries = [
-  { id: 'z_last', title: 'A < B & "quoted"' },
-  { id: 'a_first', title: 'An experiment with a long title '.repeat(10) },
+  { id: 'z_last', type: 'score_for_panhard', options: { ranking: 'dpi' }, title: 'A < B & "quoted"' },
+  { id: 'a_first', type: 'coverage_with_filter', title: 'An experiment with a long title '.repeat(10) },
 ];
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 200"><text x="20" y="100">Plot</text></svg>';
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aD1sAAAAASUVORK5CYII=', 'base64');
@@ -49,6 +49,9 @@ test('Astro builds an SVG gallery, full plot pages, and downloads at root and re
       assert.match(index, /Latest results of 2 experiments/);
       assert.match(index, /<h2\b[^>]*>A &lt; B &amp; /);
       assert.ok(index.indexOf('z_last.svg') < index.indexOf('a_first.svg'));
+      assert.deepEqual(elements(index, 'button').filter(b => b.role === 'tab').map(b => b['aria-selected']), ['true', 'false']);
+      assert.deepEqual(elements(index, 'section').filter(s => s.role === 'tabpanel').map(s => 'hidden' in s), [false, true]);
+      assert.match(index, />DPI</);
       const plots = elements(index, 'img').filter(img => img.loading === 'lazy');
       assert.equal(plots.length, 2);
       assert.ok(plots.every(img => img.alt));
@@ -148,6 +151,19 @@ test('Astro builds an SVG gallery, full plot pages, and downloads at root and re
         assert.ok(!html.includes('SVG preview unavailable') && !html.includes('Plot .svg was not found.'));
       }
     }
+    await writeFile(metadata, JSON.stringify({ experiments: [
+      entries[0], { ...entries[1], options: { ranking: 1 } },
+      { ...entries[0], id: 'ranked_rni', options: { ranking: 'rni' }, disable_reason: 'Paused RNI' },
+    ] }));
+    const grouped = build('/');
+    assert.equal(grouped.status, 0, grouped.stdout + grouped.stderr);
+    const groupedHtml = await readFile(join(root, 'dist', 'index.html'), 'utf8');
+    const panels = [...groupedHtml.matchAll(/<section[^>]*role="tabpanel"[^>]*>([\s\S]*?)<\/section>/g)];
+    assert.deepEqual(panels.map(panel => elements(panel[1], 'a').map(link => link.href)), [
+      ['/experiments/z_last/', '/experiments/ranked_rni/'], ['/experiments/a_first/'],
+    ]);
+    assert.match(panels[0][1], /Paused RNI/);
+    assert.match(panels[0][1], />RNI</);
     await writeFile(metadata, JSON.stringify({ experiments: [{ id: '../outside', title: 'Unsafe' }] }));
     const unsafe = build('/');
     assert.notEqual(unsafe.status, 0);

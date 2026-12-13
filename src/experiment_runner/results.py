@@ -75,7 +75,7 @@ def validate_payload(experiment, column, data):
                         raise ValueError("invalid issue count")
                     if row["unique"] > row["total"]:
                         raise ValueError("unique issues exceed total matches")
-    elif kind.startswith("issues_after_filter_panhard_"):
+    elif kind == "issues_after_filter_panhard":
         from .instrumented_analyzers import ANALYZERS
 
         steps, stop = data["steps"], data["stop_count"]

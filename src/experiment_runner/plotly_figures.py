@@ -7,7 +7,7 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
 from .coverage_with_filter import BUDGET_PERCENTS, GOALS, PLOT_ROWS
-from .plotting import RESIDUAL_COLOR, peak_position, tool_color
+from .plotting import RESIDUAL_COLOR, first_decrease_position, peak_position, tool_color
 from .results import collect_cells
 from .score_for_fastr import BUDGET_PCTS
 from .score_for_panhard import PANHARD
@@ -23,8 +23,8 @@ def _issue_tools(tool):
 
 
 def _add_residual(panel, x, residuals, scores):
-    panel.append(go.Scatter(x=x, y=residuals, name="Residual", mode="lines+markers",
-                            line=dict(color=RESIDUAL_COLOR, dash="dot")))
+    panel.append(go.Scatter(x=x, y=residuals, name="Residual", mode="lines",
+                            line=dict(color=RESIDUAL_COLOR, dash="dash")))
     return peak_position(x, residuals, scores)
 
 
@@ -42,6 +42,7 @@ def _coverage_box(values, category, analyzer, color):
 
 def build_figure(exp, cells):
     panels = defaultdict(list)
+    decreases = {}
     stops = {}
     peaks = {}
     shared = {}
@@ -124,14 +125,14 @@ def build_figure(exp, cells):
                     peaks[key] = peak
                     stops[key] = data.get("stop_count")
         elif exp.type == "coverage_with_filter":
-            for analyzer, label, color in PLOT_ROWS:
-                if analyzer != "both":
+            for metric, title in GOALS[:2]:
+                for analyzer, label, color in PLOT_ROWS[:-1]:
                     budgets = data.get("budgets", {}).get(analyzer, {})
-                    for metric, title in GOALS[:2]:
-                        panel = panels[f"{dataset} · {label} · {title}", "Coverage (%)", 100]
-                        for pct in BUDGET_PERCENTS:
-                            values = [draw[metric] for draw in budgets.get(str(pct), [])]
-                            panel.append(_coverage_box(values, f"{pct}%", label, color))
+                    panel = panels[f"{dataset} · {label} · {title}", "Coverage (%)", 100]
+                    for pct in BUDGET_PERCENTS:
+                        values = [draw[metric] for draw in budgets.get(str(pct), [])]
+                        panel.append(_coverage_box(values, f"{pct}%", label, color))
+            for analyzer, label, color in PLOT_ROWS:
                 panel = panels[f"{dataset} · {label} · Adequacy", "Files kept (%)", 100]
                 for metric, goal in GOALS:
                     counts = data.get("adequacy", {}).get(analyzer, {}).get(metric, [])
@@ -229,6 +230,8 @@ def build_figure(exp, cells):
                                 mode="lines+markers",
                             )
                         )
+                        if tool == "levassor-measure":
+                            decreases[key] = first_decrease_position(x, [m["value"] for m in measures])
                         if tool == PANHARD:
                             peaks[key] = _add_residual(panel, x, [m["residual"] for m in measures],
                                                        [m["value"] for m in measures])
@@ -241,7 +244,7 @@ def build_figure(exp, cells):
                     ys.extend(scores)
                 panel.append(go.Box(x=xs, y=ys, name=tool, marker_color=colors[tool]))
 
-    return _layout(exp, panels, stops, peaks, missing, partial)
+    return _layout(exp, panels, stops, peaks, decreases, missing, partial)
 
 
 def _values(traces):
@@ -253,9 +256,9 @@ def _values(traces):
                 yield item
 
 
-def _layout(exp, panels, stops, peaks, missing, partial):
+def _layout(exp, panels, stops, peaks, decreases, missing, partial):
     if exp.type == "coverage_with_filter":
-        block = [[{}, {}, {}], [{}, {}, {}], [None, None, {}]]
+        block = [[{}, {}, None], [{}, {}, None], [{}, {}, {}]]
     elif exp.type == "issues_after_filter_fast":
         block = [[{}, {}, {}], [{}, {}, {}], [None, {}, {}]]
     elif exp.type.startswith("issues_after_filter_panhard"):
@@ -313,7 +316,8 @@ def _layout(exp, panels, stops, peaks, missing, partial):
         fig.update_xaxes(title_text=xlabel, automargin=True, row=row, col=col)
         for name, position, color, dash, width in (
             ("Maximum Panhard + residual", peaks.get(key), RESIDUAL_COLOR, "solid", 4),
-            ("Filter stop", stops.get(key), "#333333", "dash", 2),
+            ("first levassor decrease", decreases.get(key), tool_color("levassor-measure", 0), "dash", 2),
+            ("first panhard decrease", stops.get(key), tool_color(PANHARD, 0), "dash", 2),
         ):
             if position is not None:
                 fig.add_vline(x=position, name=name, legendgroup=name,

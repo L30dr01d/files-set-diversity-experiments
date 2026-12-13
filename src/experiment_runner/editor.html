@@ -115,6 +115,7 @@
         <select id="type"></select
       ></label>
     </section>
+    <label id="rankingLabel">Ranking <select id="ranking"><option>dpi</option><option>rni</option></select></label>
     <h2>Job assignments</h2>
     <div class="scroll"><table id="grid"></table></div>
     <section>
@@ -183,6 +184,7 @@
       el("eid").value = entry().id;
       el("title").value = entry().title;
       el("type").value = entry().type;
+      el("ranking").value = entry().options?.ranking ?? "dpi";
       clusters = structuredClone(
         entry().runtime_clusters ?? [
           {
@@ -214,6 +216,7 @@
         coverage() ? ["coverage"] : c.tools,
       );
       if (coverage()) el("cols").querySelector("input").disabled = true;
+      el("rankingLabel").hidden = !el("type").value.endsWith("_panhard");
       el("filterLabel").hidden = el("type").value !== "score_for_random_filter";
       el("scorers").hidden = !fast();
       preview();
@@ -278,6 +281,8 @@
       e.id = el("eid").value;
       e.title = el("title").value;
       e.type = el("type").value;
+      if (e.type.endsWith("_panhard")) e.options = { ...e.options, ranking: el("ranking").value };
+      else if (e.options) delete e.options.ranking;
       e.runtime_clusters = structuredClone(clusters);
       if (e.type === "score_for_random_filter")
         e.filter_tool = el("filterTool").value;
@@ -316,7 +321,7 @@
       preview();
       el("message").textContent = "Apply your changes before downloading.";
     }
-    for (const id of ["rows", "cols", "scorers", "eid", "title", "filterTool"])
+    for (const id of ["rows", "cols", "scorers", "eid", "title", "filterTool", "ranking"])
       el(id).addEventListener("input", markDraft);
     el("apply").onclick = () => {
       clusters[active] = {
