@@ -67,3 +67,9 @@ test('disabled metadata preserves reasons and rejects invalid values', async () 
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('the gallery includes the configured mutation experiment', () => {
+  const config = join(import.meta.dirname, '../../experiments.json');
+  const entry = loadExperiments(config).find(({ id }) => id === '34_mutations');
+  assert.equal(entry?.type, 'mutations');
+});

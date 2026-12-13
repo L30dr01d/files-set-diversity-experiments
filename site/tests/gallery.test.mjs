@@ -105,6 +105,7 @@ test('Astro builds an SVG gallery, full plot pages, and downloads at root and re
     assert.ok(elements(interactivePage, 'input').some(input => input['data-zoom'] === '' && input.min === '50' && input.max === '500'));
     assert.deepEqual(elements(interactivePage, 'button').filter(b => b['data-dimension']).map(b => b['data-dimension']), ['width', 'height']);
     assert.match(interactivePage, /data-fit[^>]*>100<\/button>/);
+    assert.ok(elements(interactivePage, 'div').some(div => div.role === 'region' && div.tabindex === '0' && div['aria-label'] === 'Plot image'));
     assert.equal(elements(interactivePage, 'iframe')[0].src, '/ci-experiments/plots/z_last.html');
     assert.deepEqual(elements(interactivePage, 'button').filter(b => b['data-export'])
       .map(b => b['data-export']), ['png', 'svg']);

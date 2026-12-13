@@ -21,6 +21,7 @@ def _write(path: Path, payload: object) -> Path:
 def test_known_experiment_types():
     assert KNOWN_TYPES == frozenset(
         {
+            "mutations",
             "score_per_measure",
             "measure_per_set",
             "score_for_fastr",

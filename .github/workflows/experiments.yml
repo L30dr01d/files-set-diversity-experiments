@@ -78,10 +78,13 @@ jobs:
           "33_issues_after_filter_pure_random"
         ]
 
+  mutations:
+    uses: ./.github/workflows/run-mutations.yml
+
   site:
     name: Build gallery
-    needs: [group-a, group-b, group-c]
-    if: ${{ !cancelled() && needs.group-a.outputs.planned == 'true' && needs.group-b.outputs.planned == 'true' && needs.group-c.outputs.planned == 'true' }}
+    needs: [group-a, group-b, group-c, mutations]
+    if: ${{ !cancelled() && needs.group-a.outputs.planned == 'true' && needs.group-b.outputs.planned == 'true' && needs.group-c.outputs.planned == 'true' && needs.mutations.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

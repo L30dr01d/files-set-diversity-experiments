@@ -19,6 +19,8 @@ class Measurement:
 
 
 def measurements(exp: Experiment) -> list[Measurement]:
+    if exp.type == "mutations":
+        return [Measurement(exp.id, exp.datasets, ("mutations",))]
     if exp.type.startswith(("coverage_", "issues_after_filter_")):
         return [Measurement(exp.id, exp.datasets, ("coverage",))]
     columns = exp.tools
@@ -38,6 +40,8 @@ def measurements(exp: Experiment) -> list[Measurement]:
     return jobs
 
 def ci_measurements(exp: Experiment):
+    if exp.type == "mutations":
+        return
     for job in measurements(exp):
         if exp.type == "score_for_pure_random":
             for seed in random_seeds(exp):

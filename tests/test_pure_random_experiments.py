@@ -40,7 +40,7 @@ def test_reports_share_subsets(tmp_path, monkeypatch):
             assert all(list(t.x) == [5, 4, 3, 2] for t in fig.data)
             assert not fig.layout.shapes
         if exp.type.startswith("issues"):
-            assert len(fig.data) == 12
+            assert len(fig.data) == 18
             assert data["steps"][-1]["issues"]["iverilog"]["unique"] == 3
         if exp.type.startswith("score"):
             assert set(data["steps"][0]["measures"]) == set(columns)
@@ -109,11 +109,50 @@ def test_random_score_landmark_ranges():
             tool: dict(value=v, residual=0) for tool in exp.tools
         }) for i, v in enumerate(values)]))
     fig = build_figure(exp, {(exp.datasets[0], col): {"runs": runs} for col in exp.tools})
-    assert {s.name: (s.x0, s.x1) for s in fig.layout.shapes} == {
+    assert {s.name: (s.x0, s.x1) for s in fig.layout.shapes if s.type == "rect"} == {
         "first panhard decrease": (2, 3), "first levassor decrease": (2, 3),
         "Maximum Panhard + residual": (3, 4),
     }
-    assert any(trace.fill == "tonexty" for trace in fig.data)
+    assert sorted(s.x0 for s in fig.layout.shapes if s.type == "line") == [2.5, 2.5, 3.5]
+    assert sum(s.showlegend for s in fig.layout.shapes) == 3
+    low, high, middle = fig.data[:3]
+    assert high.fill == "tonexty"
+    assert list(middle.y) == [1.5, 1.5, 0]
+    assert middle.line.color == high.line.color == low.line.color
+    assert middle.line.width > high.line.width
+    for trace in (low, high, middle):
+        assert list(trace.customdata[0][:3]) == [1, 1.5, 2]
+        assert "Median %{customdata[4]}" in trace.hovertemplate
+        assert trace.customdata[0][4] == "1.5"
+
+
+def test_random_score_gaps_and_collapsed_peak():
+    exp = next(e for e in load_experiments(Path("experiments.json")) if e.type == "score_for_pure_random")
+    runs = [dict(seed=seed, steps=[dict(remaining_count=4-i, measures={
+        tool: dict(value=v, residual=0) for tool in exp.tools
+    }) for i, v in enumerate(values)]) for seed, values in enumerate(([2, None, 2], [2, None, None]))]
+    fig = build_figure(exp, {(exp.datasets[0], col): {"runs": runs} for col in exp.tools})
+    assert [(s.name, s.type, s.x0) for s in fig.layout.shapes] == [("Maximum Panhard + residual", "line", 4)]
+    traces = [t for t in fig.data if t.name == exp.tools[0]]
+    assert [list(t.x) for t in traces] == [[4]] * 3 + [[2]] * 3
+    assert list(traces[-1].y) == [2]
+    assert "Contributing runs: 1" in traces[-1].text[0]
+    assert {t.legendgroup for t in traces} == {exp.tools[0]}
+    assert sum(t.showlegend for t in traces) == 1
+
+
+def test_random_issue_median_combines_tools_before_aggregation():
+    exp = next(e for e in load_experiments(Path("experiments.json")) if e.type == "issues_after_filter_pure_random")
+    runs = []
+    for seed, (a, b) in enumerate([(9, 1), (1, 7), (2, 2)]):
+        issues = {"iverilog": dict(total=a, unique=a), "verilator": dict(total=b, unique=b)}
+        runs.append(dict(seed=seed, steps=[dict(remaining_count=n, issues=issues) for n in (4, 3)]))
+    fig = build_figure(exp, {(exp.datasets[0], col): {"runs": runs} for col in (exp.tools or ("coverage",))})
+    assert not fig.layout.shapes
+    assert fig.layout.xaxis.ticksuffix == "%"
+    assert list(fig.data[2].x) == [100, 75]
+    assert list(fig.data[2].y) == [8, 8]
+    assert list(fig.data[11].y) == [8, 8]
 
 
 def test_seeded_checkpoints_require_the_same_initial_set():

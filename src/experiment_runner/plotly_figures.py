@@ -2,13 +2,14 @@
 
 from collections import defaultdict
 from pathlib import Path
+from statistics import median
 
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
 from .config import TIMING_TYPE
 from .coverage_with_filter_fast import BUDGET_PERCENTS, GOALS, PLOT_ROWS
-from .plotting import RESIDUAL_COLOR, first_decrease_position, peak_position, tool_color
+from .plotting import COLORS, RESIDUAL_COLOR, first_decrease_position, peak_position, tool_color
 from .plot_numbers import ZOOM_TICKS, format_figure, numeric_ticks, plot_number
 from .random_ranges import envelope, score_ranges
 from .results import collect_cells, for_seed, merge_runs
@@ -77,7 +78,27 @@ def _timing_figure(exp, cells):
     return format_figure(fig)
 
 
+def _mutation_figure(exp, cells):
+    data = cells.get((exp.datasets[0], "mutations"))
+    if data is None:
+        raise ValueError(f"{exp.id}: missing mutation result")
+    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.1)
+    for row, (key, title, upper) in enumerate((
+        ("files", "Files retained", data["files"][0]),
+        ("detected", "Mutants detected", 100),
+    ), 1):
+        fig.add_bar(row=row, col=1, name=title, x=data["labels"], y=data[key],
+                    marker_color=COLORS[:len(data["labels"])], text=data[key],
+                    textposition="outside", cliponaxis=False)
+        fig.update_yaxes(row=row, col=1, title_text=title, range=[0, upper],
+                         dtick=max(1, upper // 5))
+    fig.update_layout(title=exp.title, showlegend=False, height=720)
+    return fig
+
+
 def build_figure(exp, cells):
+    if exp.type == "mutations":
+        return _mutation_figure(exp, cells)
     if exp.type == TIMING_TYPE:
         return _timing_figure(exp, cells)
     panels = defaultdict(list)
@@ -409,8 +430,7 @@ def _layout(exp, panels, stops, peaks, decreases, missing, partial):
                                       line_width=0, fillcolor=color, opacity=0.16,
                                       showlegend=name not in marker_legend, row=row, col=col)
                         marker_legend.add(name)
-                        continue
-                    position = lo
+                    position = median(position)
                 fig.add_vline(x=position, name=name, legendgroup=name,
                               showlegend=name not in marker_legend,
                               line=dict(color=color, dash=dash, width=width), row=row, col=col)
@@ -472,7 +492,7 @@ def render(experiment, results_dir: Path, output_dir: Path):
     preview = output_dir / f"{experiment.id}.svg"
     if next(_values(figure.data), None) is not None:
         # to_image finishes the browser export before replacing an existing preview.
-        width = 1200 if experiment.type.startswith(("coverage_", "issues_after_filter_")) else None
+        width = 1200 if experiment.type.startswith(("coverage_", "issues_after_filter_", "mutations")) else None
         preview.write_bytes(figure.to_image(format="svg", width=width))
     else:
         preview.unlink(missing_ok=True)

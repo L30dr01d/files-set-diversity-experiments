@@ -1,0 +1,218 @@
+name: Run Verilator mutations
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      filter: ${{ steps.matrix.outputs.filter }}
+      execute: ${{ steps.matrix.outputs.execute }}
+    steps:
+      - &checkout
+        uses: actions/checkout@v7.0.1
+      - &python
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.14"
+      - &uv
+        uses: astral-sh/setup-uv@v10.3.2
+      - id: matrix
+        run: |
+          for stage in filter execute; do
+            matrix=$(uv run --locked python -m experiment_runner mutation-matrix 34_mutations "$stage")
+            echo "$stage=$matrix" >> "$GITHUB_OUTPUT"
+          done
+
+  smoke:
+    needs: plan
+    if: needs.plan.outputs.filter != '{"include":[]}'
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout
+      - *python
+      - *uv
+      - &toolchain
+        run: |
+          bash tools/mutations/build.sh install
+          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+      - &panhard
+        run: sudo apt-get update && sudo apt-get install -y bc xz-utils
+      - name: Check activation and all stages on four designs
+        env:
+          MULL_SMOKE: "1"
+        run: |
+          mkdir -p work
+          uv run --locked --extra fastr pytest -xvs --basetemp=work/smoke \
+            tests/test_mutation_build.py tests/test_mutation_ci.py -k smoke
+      - &summary
+        if: always()
+        run: |
+          echo "### ${{ github.job }} · ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
+          python tools/mutations/summary.py work >> "$GITHUB_STEP_SUMMARY"
+      - &logs
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: mutation-logs-${{ github.job }}-${{ strategy.job-index }}-${{ github.run_attempt }}
+          path: work/**/*.jsonl
+          if-no-files-found: warn
+
+  baseline:
+    needs: smoke
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout
+      - *python
+      - *uv
+      - *toolchain
+      - run: uv run --locked --extra fastr python -m experiment_runner mutation-stage 34_mutations baseline --work work
+      - *summary
+      - *logs
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: mutation-baseline
+          overwrite: true
+          path: work/baseline.json
+          if-no-files-found: error
+
+  filter:
+    needs: [plan, baseline]
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.filter) }}
+    steps:
+      - *checkout
+      - *python
+      - *uv
+      - *panhard
+      - &download-baseline
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: mutation-baseline
+          path: work
+      - run: uv run --locked --extra fastr python -m experiment_runner mutation-stage 34_mutations filter --work work --job "${{ matrix.id }}"
+      - *summary
+      - *logs
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: mutation-filter-${{ matrix.id }}
+          overwrite: true
+          path: work/filters/${{ matrix.id }}.json
+          if-no-files-found: error
+
+  gather:
+    needs: filter
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout
+      - *python
+      - *uv
+      - *download-baseline
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: mutation-filter-*
+          path: work/filters
+          merge-multiple: true
+      - run: uv run --locked --extra fastr python -m experiment_runner mutation-stage 34_mutations gather --work work
+      - *summary
+      - *logs
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: mutation-sets
+          overwrite: true
+          path: work/sets.json
+          if-no-files-found: error
+
+  prepare:
+    needs: gather
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout
+      - *python
+      - *uv
+      - *toolchain
+      - *download-baseline
+      - &download-sets
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: mutation-sets
+          path: work
+      - run: uv run --locked --extra fastr python -m experiment_runner mutation-stage 34_mutations prepare --work work
+      - *summary
+      - *logs
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: mutation-manifest
+          overwrite: true
+          path: work/manifest.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: mutation-build
+          overwrite: true
+          path: work/build.tar
+          if-no-files-found: error
+
+  execute:
+    needs: [plan, prepare]
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.execute) }}
+    steps:
+      - *checkout
+      - *python
+      - *uv
+      - *download-sets
+      - &download-manifest
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: mutation-manifest
+          path: work
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: mutation-build
+          path: work
+      - run: uv run --locked --extra fastr python -m experiment_runner mutation-stage 34_mutations execute --work work --job "${{ matrix.id }}"
+      - *summary
+      - *logs
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: mutation-observation-${{ matrix.id }}
+          overwrite: true
+          path: work/observations/${{ matrix.id }}.json
+          if-no-files-found: error
+
+  aggregate:
+    needs: execute
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout
+      - *python
+      - *uv
+      - *download-sets
+      - *download-manifest
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: mutation-observation-*
+          path: work/observations
+          merge-multiple: true
+      - run: uv run --locked --extra fastr python -m experiment_runner mutation-stage 34_mutations aggregate --work work
+      - *summary
+      - *logs
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: cells-34_mutations
+          overwrite: true
+          path: work/results/**/*.json
+          if-no-files-found: error

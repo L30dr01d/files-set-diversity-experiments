@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import subprocess
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from time import monotonic_ns
 
 _VENDORED = Path(__file__).resolve().parent / "panhard-xz"
 
@@ -78,7 +79,9 @@ def filter_paths(
     ranking: str,
     dont_stop: bool = False,
     script: Path | None = None,
+    on_step: Callable[[FilterStep, int], None] | None = None,
 ) -> FilterResult:
+    """Report each completed ranking and its duration in milliseconds to on_step."""
     script = script or _VENDORED
     current = [path.resolve() for path in paths]
     if len(current) < 2:
@@ -87,11 +90,14 @@ def filter_paths(
     stop_count: int | None = None
     previous: float | None = None
     while True:
+        start = monotonic_ns()
         score, residual, ranked = rank_set(current, script=script, ranking=ranking)
         remaining = tuple(current)
         steps.append(
             FilterStep(len(remaining), score, remaining, residual)
         )
+        if on_step is not None:
+            on_step(steps[-1], (monotonic_ns() - start) // 1_000_000)
         if previous is not None and score < previous and stop_count is None:
             stop_count = len(remaining)
             if not dont_stop:

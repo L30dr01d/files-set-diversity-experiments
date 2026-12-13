@@ -10,7 +10,44 @@ from tempfile import TemporaryDirectory
 from experiment_runner.config import ConfigError, Experiment, REPEATED_RANDOM_TYPES, TIMING_TYPE, load_config
 from experiment_runner.plotly_figures import render, render_job_preview
 from experiment_runner.measurements import ci_measurements, measurements
+from experiment_runner.results import cell_path, validate_payload, write_cell
 from experiment_runner.worker import run_worker
+
+MUTATION_STAGES = ("baseline", "filter", "gather", "prepare", "execute", "aggregate")
+
+
+def _mutation_jobs(name):
+    from .mutation_pipeline import FILTERS, SAMPLE_SIZE
+
+    if name == "filter":
+        return FILTERS
+    if name == "execute":
+        return tuple(map(str, range(SAMPLE_SIZE)))
+    return ("",)
+
+
+def _mutation_stage(name, exp, work, job, root):
+    from .mutation_pipeline import stage
+
+    # Invalidate the published checkpoint before retrying any upstream stage.
+    results = work / "results"
+    measurement, = measurements(exp)
+    cell_path(results, exp, measurement, exp.datasets[0], "mutations").unlink(missing_ok=True)
+    stage(name, exp, work, job, root=root)
+    if name == "aggregate":
+        payload = json.loads((work / "payload.json").read_text())
+        validate_payload(exp, "mutations", payload)
+        write_cell(results, exp, measurement, exp.datasets[0], "mutations", payload)
+        return payload
+
+
+def run_mutations(exp: Experiment, work: Path, *, root: Path = Path(".")) -> dict:
+    for name in MUTATION_STAGES:
+        for job in _mutation_jobs(name):
+            payload = _mutation_stage(name, exp, work, job, root)
+            if payload is not None:
+                return payload
+    raise RuntimeError("mutation campaign did not produce an aggregate")
 
 
 def matrix_payload(experiments: Sequence[Experiment], ids=None) -> dict:
@@ -43,6 +80,14 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_parser("matrix").add_argument("--ids", metavar="JSON")
     run = sub.add_parser("run")
     run.add_argument("experiment_id")
+    matrix = sub.add_parser("mutation-matrix")
+    matrix.add_argument("experiment_id")
+    matrix.add_argument("stage", choices=("filter", "execute"))
+    stage = sub.add_parser("mutation-stage")
+    stage.add_argument("experiment_id")
+    stage.add_argument("stage", choices=MUTATION_STAGES)
+    stage.add_argument("--work", type=Path, required=True)
+    stage.add_argument("--job", default="")
     worker = sub.add_parser("worker")
     worker.add_argument("job_id")
     worker.add_argument("--results-dir", type=Path, required=True)
@@ -60,7 +105,7 @@ def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
         if args.command == "worker":
             exp_id = args.job_id.partition(".")[0]
             exp = next((e for e in experiments if e.id == exp_id and not e.disable_reason), None)
-            if exp is not None:
+            if exp is not None and exp.type != "mutations":
                 jobs = ci_measurements(exp) if ".seed-" in args.job_id else measurements(exp)
                 for job in jobs:
                     if job.id == args.job_id:
@@ -84,6 +129,22 @@ def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
         match = next((exp for exp in experiments if exp.id == args.experiment_id), None)
         if match is None:
             raise ConfigError(f"unknown id: {args.experiment_id}")
+        if args.command in ("mutation-stage", "mutation-matrix"):
+            if match.type != "mutations":
+                raise ConfigError(f"{match.id} is not a mutations experiment")
+            if args.command == "mutation-matrix":
+                from spreadem import build_matrix
+
+                jobs = () if match.disable_reason else _mutation_jobs(args.stage)
+                print(json.dumps(build_matrix([{"id": job} for job in jobs]), separators=(",", ":")))
+            elif not match.disable_reason:
+                _mutation_stage(args.stage, match, args.work.resolve(), args.job, root)
+            return 0
+        if match.type == "mutations":
+            work = root / "output" / match.id
+            run_mutations(match, work, root=root)
+            render(match, work / "results", root / "output")
+            return 0
         with TemporaryDirectory() as tmp:
             directory = root / "output" / "results" if match.type in REPEATED_RANDOM_TYPES else Path(tmp)
             for job in measurements(match):

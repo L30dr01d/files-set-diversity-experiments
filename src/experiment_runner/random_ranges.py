@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from itertools import groupby
+from statistics import median
 
 import plotly.graph_objects as go
 
@@ -26,16 +27,19 @@ def envelope(runs, getter, label, color, *, percent=False, landmarks=()):
         x = [100 * n / counts[0] for n in section] if percent else section
         low = [min(samples[n]) for n in section]
         high = [max(samples[n]) for n in section]
+        middle = [median(samples[n]) for n in section]
+        customdata = list(zip(low, middle, high))
         text = []
         for n in section:
             events = [f"{name}: {len(positions)}/{len(runs)} runs"
                       for name, positions in landmarks if positions and min(positions) <= n <= max(positions)]
-            text.append("<br>".join([f"{n} files", f"{len(samples[n])} contributing runs", *events]))
-        for y, fill in ((low, None), (high, "tonexty")):
+            text.append("<br>".join([f"{n} files", f"Contributing runs: {len(samples[n])}", *events]))
+        for y, fill, width in ((low, None, 1), (high, "tonexty", 1), (middle, None, 3)):
             traces.append(go.Scatter(x=x, y=y, name=label, mode="lines+markers",
-                                     line=dict(color=color, width=1), marker_size=3,
-                                     text=text, customdata=list(zip(low, high)),
-                                     hovertemplate="%{text}<br>Min %{customdata[0]} · Max %{customdata[1]}",
+                                     line=dict(color=color, width=width), marker_size=3,
+                                     text=text, customdata=customdata,
+                                     hovertemplate=("%{text}<br>Min %{customdata[0]} · Median %{customdata[1]}"
+                                                    " · Max %{customdata[2]}"),
                                      fill=fill))
     return traces
 

@@ -36,6 +36,13 @@ def test_history_and_autosized_plot(tmp_path):
              for dataset, seconds in zip(exp.datasets, [108, 807, 2733.648], strict=True)}
     build_figure(exp, cells).write_html(plots / (exp.id + ".html"), include_plotlyjs="directory",
                                        post_script=ZOOM_TICKS)
+    # Fixed HTML height can differ from layout.height, which may be absent.
+    build_figure(exp, cells).write_html(
+        plots / "31_score_for_pure_random.html", include_plotlyjs="directory", default_height=1231,
+    )
+    (plots / "00_algo_similar_vs_diverse.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"/>'
+    )
     subprocess.run(["node", str(astro), "build"], cwd=site, check=True, capture_output=True,
                    env={**os.environ, "EXPERIMENTS_FILE": str(root / "experiments.json"), "BASE_PATH": "/"})
     handler = partial(SimpleHTTPRequestHandler, directory=site / "dist")
@@ -72,7 +79,8 @@ async def check_browser(browser_class, base):
             pytest.fail(expression)
 
         await tab.send_command("Page.navigate", {"url": base + "/?keep=1&type=unknown"})
-        await wait_for("document.querySelector('[aria-selected=true]')?.dataset.type === 'score_per_measure'")
+        await wait_for("""document.readyState === 'complete' &&
+                           document.querySelector('[aria-selected=true]')?.dataset.type === 'score_per_measure'""")
         await js("document.querySelector('[data-type=timing_panhard_vs_fast_adequate]').click()")
         await wait_for("location.search.includes('type=timing_panhard_vs_fast_adequate')")
         assert await js("new URL(location.href).searchParams.get('keep')") == "1"
@@ -108,5 +116,73 @@ async def check_browser(browser_class, base):
         })
         await wait_for("""document.querySelector('iframe').style.height ===
                            document.querySelector('.plot-scroll').offsetHeight + 'px'""")
+        await wait_for("""(() => {
+            const frame = document.querySelector('iframe');
+            return frame.contentDocument.querySelector('.main-svg')?.getBoundingClientRect().height
+                === frame.offsetHeight;
+        })()""")
+        await js("document.querySelector('[data-dimension=height]').click()")
+        assert await js("""(() => {
+            const view = document.querySelector('.plot-scroll');
+            const frame = view.querySelector('iframe').getBoundingClientRect();
+            return view.scrollWidth > view.clientWidth && Math.abs(frame.height - view.clientHeight) <= 1;
+        })()""")
         await js("history.back()")
         await wait_for("document.querySelector('[aria-selected=true]')?.dataset.type === 'timing_panhard_vs_fast_adequate'")
+
+        await tab.send_command("Page.navigate", {"url": base + "/experiments/31_score_for_pure_random/"})
+        await wait_for("""document.querySelector('iframe')?.contentDocument
+                           ?.querySelector('.js-plotly-plot')?.offsetHeight === 1231 &&
+                           !!document.querySelector('[data-export]:enabled')""")
+        await js("""
+            window.view = document.querySelector('.plot-scroll');
+            window.chart = view.querySelector('iframe');
+            window.card = chart.parentElement;
+            window.fitsHeight = () => {
+                const rect = chart.getBoundingClientRect();
+                const top = view.getBoundingClientRect().top;
+                return chart.offsetHeight === 1231 && rect.top >= top - 1 &&
+                       Math.abs(rect.bottom - top - view.clientHeight) <= 1 &&
+                       Math.abs(card.offsetHeight - rect.height) <= 1;
+            };
+        """)
+        for width, height in [(1261, 727), (920, 660)]:
+            await js("document.querySelector('[data-dimension=width]').click()")
+            assert await js("view.scrollHeight > view.clientHeight")
+            assert await js("Math.abs(chart.getBoundingClientRect().width - view.clientWidth) <= 1")
+            await js("view.scrollTop = view.scrollHeight")
+            assert await js("""view.scrollTop > 0 && chart.offsetHeight === 1231 &&
+                Math.abs(chart.getBoundingClientRect().bottom -
+                         view.getBoundingClientRect().top - view.clientHeight) <= 1""")
+            await js("document.querySelector('[data-dimension=height]').click()")
+            await wait_for("fitsHeight()")
+            await tab.send_command("Emulation.setDeviceMetricsOverride", {
+                "width": width, "height": height, "deviceScaleFactor": 1, "mobile": False,
+            })
+            await wait_for(f"innerWidth === {width} && fitsHeight()")
+        assert await js("""(() => {
+            const radius = getComputedStyle(document.querySelector('.plot')).borderRadius;
+            return parseFloat(radius) > 0 && getComputedStyle(card).borderRadius === radius &&
+                   getComputedStyle(card, '::after').borderRadius === radius;
+        })()""")
+        await js("document.querySelector('[data-fit]').click()")
+        await wait_for("fitsHeight() && chart.getBoundingClientRect().width <= view.clientWidth + 1")
+
+        # Plotly can finish or change layout after the iframe's load event.
+        await js("""chart.contentWindow.Plotly.relayout(
+            chart.contentDocument.querySelector('.js-plotly-plot'), {height: 1400}
+        ).then(() => true)""")
+        await wait_for("chart.offsetHeight === 1400")
+
+        await tab.send_command("Page.navigate", {"url": base + "/experiments/00_algo_similar_vs_diverse/"})
+        await wait_for("!!document.querySelector('.plot-scroll img')?.style.width")
+        await js("""
+            window.view = document.querySelector('.plot-scroll');
+            window.initialHeight = view.querySelector('img').offsetHeight;
+            document.querySelector('[data-dimension=width]').click();
+            view.scrollTop = view.scrollHeight;
+        """)
+        assert await js("view.scrollTop > 0")
+        await js("document.querySelector('[data-fit]').click()")
+        assert await js("""view.scrollTop === 0 && view.querySelector('img').offsetHeight === initialHeight &&
+                           document.querySelector('[data-zoom]').value === '100'""")
