@@ -56,6 +56,13 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y bc
       - if: startsWith(matrix.type, 'coverage_') || startsWith(matrix.type, 'issues_after_filter_') || matrix.timing_tool == 'fast'
         run: sudo apt-get install -y clang llvm autoconf autotools-dev bison flex libfl-dev gperf make gcc g++ cmake python3 help2man libelf-dev jq
+      - name: Restore completed random seeds on a workflow retry
+        if: github.run_attempt > 1 && (matrix.type == 'score_for_pure_random' || matrix.type == 'issues_after_filter_pure_random')
+        uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: cells-${{ matrix.id }}
+          path: results
+          merge-multiple: true
       - run: uv sync --extra fastr
       - run: |
           if [[ "$EXPERIMENT_TYPE" == coverage_with_filter* ]]; then
@@ -78,6 +85,7 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           name: cells-${{ matrix.id }}
+          overwrite: true
           path: |
             results/**/*.json
             results/${{ matrix.id }}.html

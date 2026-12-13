@@ -9,7 +9,7 @@ import { test } from 'node:test';
 const site = fileURLToPath(new URL('../', import.meta.url));
 const entries = [
   { id: 'z_last', type: 'score_for_panhard', options: { ranking: 'dpi' }, title: 'A < B & "quoted"' },
-  { id: 'a_first', type: 'coverage_with_filter', title: 'An experiment with a long title '.repeat(10) },
+  { id: 'a_first', type: 'coverage_with_filter_fast', title: 'An experiment with a long title '.repeat(10) },
 ];
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 200"><text x="20" y="100">Plot</text></svg>';
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aD1sAAAAASUVORK5CYII=', 'base64');
@@ -60,7 +60,7 @@ test('Astro builds an SVG gallery, full plot pages, and downloads at root and re
       for (const { id } of entries) {
         const detail = await readFile(join(root, 'dist', 'experiments', id, 'index.html'), 'utf8');
         const links = elements(detail, 'a');
-        assert.ok(links.some(link => link.href === base));
+        assert.ok(links.some(link => link.href === base + '?type=' + entries.find(e => e.id === id).type));
         for (const ext of ['png', 'svg']) {
           assert.ok(links.some(link => link.href === `${base}plots/${id}.${ext}` && 'download' in link));
           const original = await readFile(join(root, 'dist', 'plots', `${id}.${ext}`));
@@ -86,8 +86,8 @@ test('Astro builds an SVG gallery, full plot pages, and downloads at root and re
           const url = href ?? src;
           if (!url || url.startsWith('#')) continue;
           assert.ok(url.startsWith(base), `URL outside base: ${url}`);
-          const relative = url.slice(base.length);
-          const target = join(root, 'dist', relative, ...(url.endsWith('/') ? ['index.html'] : []));
+          const relative = url.split('?')[0].slice(base.length);
+          const target = join(root, 'dist', relative, ...(url.split('?')[0].endsWith('/') ? ['index.html'] : []));
           assert.ok((await stat(target)).isFile(), url);
         }
       }
@@ -125,7 +125,7 @@ test('Astro builds an SVG gallery, full plot pages, and downloads at root and re
         assert.equal(elements(detail, 'button').filter(button => 'data-fit' in button).length, missing.includes('svg') ? 0 : 1);
         assert.equal(elements(detail, 'input').filter(input => 'data-zoom' in input).length, missing.includes('svg') ? 0 : 1);
         const links = elements(detail, 'a');
-        assert.ok(links.some(link => link.href === base));
+        assert.ok(links.some(link => link.href === base + '?type=' + entries[0].type));
         for (const ext of ['png', 'svg']) {
           assert.equal(links.some(link => link.href === `${base}plots/z_last.${ext}` && 'download' in link), !missing.includes(ext));
         }

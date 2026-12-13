@@ -60,16 +60,16 @@ def test_per_input_export_and_extractor_failures_propagate(tmp_path, monkeypatch
 def test_each_design_times_out_after_two_minutes() -> None:
     import inspect
 
-    from experiment_runner.coverage_with_filter import DESIGN_TIMEOUT_SECONDS
-    from experiment_runner.coverage_with_filter import run_coverage_with_filter
+    from experiment_runner.coverage_with_filter_fast import DESIGN_TIMEOUT_SECONDS
+    from experiment_runner.coverage_with_filter_fast import run_coverage_with_filter_fast
 
     assert DESIGN_TIMEOUT_SECONDS == 120
-    parameter = inspect.signature(run_coverage_with_filter).parameters["timeout"]
+    parameter = inspect.signature(run_coverage_with_filter_fast).parameters["timeout"]
     assert parameter.default == 120
 
 
 def test_each_design_is_logged(tmp_path: Path, capsys) -> None:
-    from experiment_runner.coverage_with_filter import _stored_profiles
+    from experiment_runner.coverage_with_filter_fast import _stored_profiles
     from experiment_runner.timeout import hang_reduce
 
     _stored_profiles("iverilog", [tmp_path / "a.sv"], hang_reduce, tmp_path / "profiles", 0.4)
@@ -79,7 +79,7 @@ def test_each_design_is_logged(tmp_path: Path, capsys) -> None:
 
 
 def test_stored_profiles_does_not_apply_the_score_memory_cap(tmp_path: Path, monkeypatch) -> None:
-    from experiment_runner import coverage_with_filter as module
+    from experiment_runner import coverage_with_filter_fast as module
     from experiment_runner.timeout import WORKER_MEMORY_BYTES
 
     seen = {}
@@ -101,10 +101,10 @@ def test_stored_profiles_does_not_apply_the_score_memory_cap(tmp_path: Path, mon
 def test_run_coverage_with_filter_defaults_to_default_run_file() -> None:
     import inspect
 
-    from experiment_runner import coverage_with_filter as module
+    from experiment_runner import coverage_with_filter_fast as module
 
     default_run_file = getattr(module, "default_run_file", None)
-    parameter = inspect.signature(module.run_coverage_with_filter).parameters["run_file"]
+    parameter = inspect.signature(module.run_coverage_with_filter_fast).parameters["run_file"]
     assert parameter.default is default_run_file
     assert default_run_file is not None
 
@@ -112,7 +112,7 @@ def test_run_coverage_with_filter_defaults_to_default_run_file() -> None:
 def _coverage_experiment() -> Experiment:
     return Experiment(
         id="coverage",
-        type="coverage_with_filter",
+        type="coverage_with_filter_fast",
         title="Viewer title",
         datasets=("ds_one",),
         tools=("fast-filter",),
@@ -154,7 +154,7 @@ def _recording_adequate():
 def test_fresh_budget_draws_measure_both_metrics_and_render_layout(tmp_path, monkeypatch):
     from matplotlib.axes import Axes
 
-    from experiment_runner.coverage_with_filter import run_coverage_with_filter
+    from experiment_runner.coverage_with_filter_fast import run_coverage_with_filter_fast
 
     dataset = _write_two_sv_files(tmp_path)
     calls = []
@@ -191,7 +191,7 @@ def test_fresh_budget_draws_measure_both_metrics_and_render_layout(tmp_path, mon
         return hits
 
     output = tmp_path / "output"
-    results = run_coverage_with_filter(
+    results = run_coverage_with_filter_fast(
         _coverage_experiment(), tmp_path, output_dir=output, run_file=run_file,
         run_set=run_set, reduce_fn=reduce_fn, adequate_fn=lambda *_: [1],
     )
@@ -241,7 +241,7 @@ def test_fresh_budget_draws_measure_both_metrics_and_render_layout(tmp_path, mon
 def test_plot_zooms_in_on_narrow_and_constant_samples():
     import matplotlib.pyplot as plt
 
-    from experiment_runner.coverage_with_filter import (
+    from experiment_runner.coverage_with_filter_fast import (
         BUDGET_PERCENTS,
         plot_coverage_bars,
     )
@@ -271,12 +271,12 @@ def test_experiment_requires_one_dataset(tmp_path):
 
     import pytest
 
-    from experiment_runner.coverage_with_filter import run_coverage_with_filter
+    from experiment_runner.coverage_with_filter_fast import run_coverage_with_filter_fast
 
     for names in ((), ("ds_one", "ds_two")):
         experiment = replace(_coverage_experiment(), datasets=names)
         with pytest.raises(ValueError, match="exactly one dataset"):
-            run_coverage_with_filter(experiment, tmp_path, output_dir=tmp_path / "output")
+            run_coverage_with_filter_fast(experiment, tmp_path, output_dir=tmp_path / "output")
 
 
 def _empty_set_measurement(*_args):
@@ -286,7 +286,7 @@ def _empty_set_measurement(*_args):
 def test_unknown_draw_name_raises_before_the_figure(tmp_path: Path) -> None:
     import pytest
 
-    from experiment_runner.coverage_with_filter import run_coverage_with_filter
+    from experiment_runner.coverage_with_filter_fast import run_coverage_with_filter_fast
 
     root = tmp_path / "repo"
     _write_two_sv_files(root)
@@ -301,7 +301,7 @@ def test_unknown_draw_name_raises_before_the_figure(tmp_path: Path) -> None:
         raise AssertionError("adequacy ran before budget validation")
 
     with pytest.raises(ValueError, match="unknown kept basename"):
-        run_coverage_with_filter(
+        run_coverage_with_filter_fast(
             _coverage_experiment(),
             root,
             output_dir=tmp_path / "output",
@@ -314,7 +314,7 @@ def test_unknown_draw_name_raises_before_the_figure(tmp_path: Path) -> None:
 
 
 def test_missing_profile_adds_no_hits_and_writes_the_figure(tmp_path: Path) -> None:
-    from experiment_runner.coverage_with_filter import run_coverage_with_filter
+    from experiment_runner.coverage_with_filter_fast import run_coverage_with_filter_fast
 
     root = tmp_path / "repo"
     _write_two_sv_files(root)
@@ -328,7 +328,7 @@ def test_missing_profile_adds_no_hits_and_writes_the_figure(tmp_path: Path) -> N
         return hits
 
     output_dir = tmp_path / "output"
-    results = run_coverage_with_filter(
+    results = run_coverage_with_filter_fast(
         _coverage_experiment(),
         root,
         output_dir=output_dir,
@@ -347,7 +347,7 @@ def test_missing_profile_adds_no_hits_and_writes_the_figure(tmp_path: Path) -> N
 
 
 def test_all_missing_profiles_score_zero_and_write_the_figure(tmp_path: Path) -> None:
-    from experiment_runner.coverage_with_filter import run_coverage_with_filter
+    from experiment_runner.coverage_with_filter_fast import run_coverage_with_filter_fast
 
     root = tmp_path / "repo"
     _write_two_sv_files(root)
@@ -358,7 +358,7 @@ def test_all_missing_profiles_score_zero_and_write_the_figure(tmp_path: Path) ->
         return None
 
     output_dir = tmp_path / "output"
-    results = run_coverage_with_filter(
+    results = run_coverage_with_filter_fast(
         _coverage_experiment(),
         root,
         output_dir=output_dir,
@@ -435,7 +435,7 @@ def _failed_file(*_):
 def test_adequacy_worker_failure_propagates(tmp_path: Path):
     import pytest
 
-    from experiment_runner.coverage_with_filter import _stored_profiles
+    from experiment_runner.coverage_with_filter_fast import _stored_profiles
 
     for failed in (_failed_file, lambda *args: _failed_file(*args)):
         with pytest.raises(RuntimeError, match="extract hit IDs"):
@@ -495,7 +495,7 @@ def test_set_summarizes_all_fresh_profiles_from_completed_designs(tmp_path, monk
 
 
 def test_adequacy_counts_use_goal_and_tool_specific_hits(tmp_path):
-    from experiment_runner import coverage_with_filter as module
+    from experiment_runner import coverage_with_filter_fast as module
 
     paths = sorted(_write_two_sv_files(tmp_path).glob("*.sv"))
     line, mcdc = tmp_path / "line.txt", tmp_path / "mcdc.txt"

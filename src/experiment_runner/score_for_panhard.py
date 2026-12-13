@@ -5,6 +5,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
+from experiment_runner.plot_numbers import format_matplotlib
 from experiment_runner.config import Experiment
 from experiment_runner.results import subset_digest
 from experiment_runner.paths import dataset_dir, load_score
@@ -168,18 +169,15 @@ def plot_panhard_grid(results: dict, experiment: Experiment):
             for count in (int(step["remaining_count"]) for step in steps)
         ]
         for i, tool in enumerate(tools):
-            ys = []
-            for step in steps:
-                value = step["measures"][tool]["value"]
-                ys.append(float("nan") if value is None else float(value))
+            ys = [step["measures"][tool]["value"] for step in steps]
             color = tool_color(tool, i)
             if tool == PANHARD:
                 residuals = [step["measures"][tool]["residual"] for step in steps]
                 plot_residual(ax, positions, residuals, ys)
-            if tool == "levassor-measure":
+            if tool in (PANHARD, "levassor-measure"):
                 first = first_decrease_position(positions, ys)
                 if first is not None:
-                    ax.axvline(first, color=color, linestyle="--", label="first levassor decrease")
+                    ax.axvline(first, color=color, linestyle="--", label=f"first {tool.removesuffix('-measure')} decrease")
             ax.plot(
                 positions,
                 ys,
@@ -187,11 +185,7 @@ def plot_panhard_grid(results: dict, experiment: Experiment):
                 color=color,
                 label=tool,
             )
-        counts = [int(step["remaining_count"]) for step in steps]
-        stop = payload.get("stop_count")
-        if stop in counts:
-            ax.axvline(counts.index(int(stop)), color=tool_color("panhard-measure", 0), linestyle="--", label="first panhard decrease")
         ax.set_xticks(positions, labels)
         ax.legend(fontsize=8)
         ax.grid(axis="y", alpha=0.3)
-    return fig
+    return format_matplotlib(fig)

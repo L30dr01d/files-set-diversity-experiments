@@ -7,9 +7,11 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
 from .config import TIMING_TYPE
-from .coverage_with_filter import BUDGET_PERCENTS, GOALS, PLOT_ROWS
+from .coverage_with_filter_fast import BUDGET_PERCENTS, GOALS, PLOT_ROWS
 from .plotting import RESIDUAL_COLOR, first_decrease_position, peak_position, tool_color
-from .results import collect_cells
+from .plot_numbers import ZOOM_TICKS, format_figure, numeric_ticks, plot_number
+from .random_ranges import envelope, score_ranges
+from .results import collect_cells, for_seed, merge_runs
 from .score_for_fastr import BUDGET_PCTS
 from .score_for_panhard import PANHARD
 
@@ -51,7 +53,7 @@ def _timing_figure(exp, cells):
               for a, b in zip(preparation, selection, strict=True)]
 
     def labels(values):
-        return [f"{value:.3g} s" if value is not None else "" for value in values]
+        return [f"{plot_number(value, precision=3)} s" if value is not None else "" for value in values]
 
     fig = go.Figure()
     tools = {tool for _, tool in cells}
@@ -70,7 +72,9 @@ def _timing_figure(exp, cells):
     title = exp.title + (f" ({missing} missing)" if missing else "")
     fig.update_layout(title=title, barmode="stack", yaxis_title="Elapsed time (seconds)",
                       xaxis_title="Dataset", legend=dict(orientation="h", y=-0.3))
-    return fig
+    maximum = max((v for v in (*panhard, *totals) if v is not None), default=1)
+    numeric_ticks(fig.layout.yaxis, [0, maximum or 1])
+    return format_figure(fig)
 
 
 def build_figure(exp, cells):
@@ -84,6 +88,7 @@ def build_figure(exp, cells):
     missing = partial = 0
     tools = dict.fromkeys((*exp.tools, PANHARD))
     colors = {tool: tool_color(tool, i) for i, tool in enumerate(tools)}
+    processed = set()
     for (dataset, column), payload in cells.items():
         data = payload or {}
         missing += int(payload is None or ("value" in data and data["value"] is None))
@@ -147,20 +152,41 @@ def build_figure(exp, cells):
                             values = [sum(d[category][metric] for d in group) for group in draws
                                       if all(category in d for d in group)]
                         panel.append(_coverage_box(values, category, label, color))
-        elif exp.type in ("issues_after_filter_panhard", "issues_after_filter_pure_random"):
+        elif exp.type in ("score_for_pure_random", "issues_after_filter_pure_random"):
+            if dataset in processed:
+                continue
+            processed.add(dataset)
+            runs = merge_runs(*(v for (d, _), v in cells.items() if d == dataset))["runs"]
+            partial += int(bool(runs) and (len(runs) < 10 or any(
+                measure["value"] is None or ("residual" in measure and measure["residual"] is None)
+                for run in runs for step in run["steps"] for measure in step.get("measures", {}).values()
+            )))
+            if exp.type == "score_for_pure_random":
+                key = dataset, "Score", 1
+                panels[key], marks = score_ranges(runs, exp.tools, colors)
+                for name, markers in (("first panhard decrease", stops), ("first levassor decrease", decreases),
+                                      ("Maximum Panhard + residual", peaks)):
+                    if marks[name]:
+                        markers[key] = marks[name]
+            else:
+                for metric, title in ISSUE_METRICS:
+                    for tool, label, color in ISSUE_COLUMNS:
+                        def count(step):
+                            return sum(step["issues"][t][metric] for t in _issue_tools(tool))
+                        traces = envelope(runs, count, label, color, percent=True)
+                        upper = max(_values(traces), default=1)
+                        panels[f"{dataset} · {label} · {title}", title, max(1, upper)] = traces
+        elif exp.type == "issues_after_filter_panhard":
             steps = data.get("steps") or []
             missing += int(payload is not None and not steps)
             x = [100 * step["remaining_count"] / steps[0]["remaining_count"] for step in steps]
-            peak = stop_pct = None
-            if exp.type == "issues_after_filter_panhard":
-                stop = data.get("stop_count")
-                stop_pct = 100 * stop / steps[0]["remaining_count"] if steps and stop is not None else None
-                scores = [step["score"] for step in steps]
-                key = (f"{dataset} · Panhard diversity", "Diversity", 1)
-                panels[key].append(go.Scatter(x=x, y=scores, name="Panhard", line_color=colors[PANHARD]))
-                peak = _add_residual(panels[key], x, [step["residual"] for step in steps], scores)
-                peaks[key] = peak
-                stops[key] = stop_pct
+            scores = [step["score"] for step in steps]
+            stop_pct = first_decrease_position(x, scores)
+            key = (f"{dataset} · Panhard diversity", "Diversity", 1)
+            panels[key].append(go.Scatter(x=x, y=scores, name="Panhard", line_color=colors[PANHARD]))
+            peak = _add_residual(panels[key], x, [step["residual"] for step in steps], scores)
+            peaks[key] = peak
+            stops[key] = stop_pct
             for metric, title in ISSUE_METRICS:
                 for tool, label, color in ISSUE_COLUMNS:
                     issue_tools = _issue_tools(tool)
@@ -169,7 +195,7 @@ def build_figure(exp, cells):
                     panels[key].append(go.Scatter(x=x, y=values, name=label, line_color=color))
                     peaks[key] = peak
                     stops[key] = stop_pct
-        elif exp.type == "coverage_with_filter":
+        elif exp.type == "coverage_with_filter_fast":
             for metric, title in GOALS[:2]:
                 for analyzer, label, color in PLOT_ROWS[:-1]:
                     budgets = data.get("budgets", {}).get(analyzer, {})
@@ -197,7 +223,7 @@ def build_figure(exp, cells):
                         line_color=colors[PANHARD],
                     )
                 )
-                stops[key] = data.get("stop_count")
+                stop = stops[key] = first_decrease_position(x, [s["score"] for s in steps])
                 peak = peaks[key] = _add_residual(panels[key], x, [s["residual"] for s in steps],
                                            [s["score"] for s in steps])
             for metric in ("line", "mcdc"):
@@ -206,7 +232,7 @@ def build_figure(exp, cells):
                         title = "Line" if metric == "line" else "MC/DC"
                         key = (f"{dataset} · {label} · {title}", "Coverage (%)", 100)
                         if exp.type == "coverage_with_filter_panhard":
-                            stops[key] = data.get("stop_count")
+                            stops[key] = stop
                             peaks[key] = peak
                         panels[key].append(
                             go.Bar(
@@ -282,8 +308,7 @@ def build_figure(exp, cells):
                         if tool == PANHARD:
                             peaks[key] = _add_residual(panel, x, [m["residual"] for m in measures],
                                                        [m["value"] for m in measures])
-                if exp.type == "score_for_panhard":
-                    stops[key] = data["stop_count"]
+                            stops[key] = first_decrease_position(x, [m["value"] for m in measures])
             for tool, counts in groups.items():
                 xs, ys = [], []
                 for (count, pct), scores in sorted(counts.items(), reverse=True):
@@ -291,7 +316,7 @@ def build_figure(exp, cells):
                     ys.extend(scores)
                 panel.append(go.Box(x=xs, y=ys, name=tool, marker_color=colors[tool]))
 
-    return _layout(exp, panels, stops, peaks, decreases, missing, partial)
+    return format_figure(_layout(exp, panels, stops, peaks, decreases, missing, partial))
 
 
 def _values(traces):
@@ -304,7 +329,7 @@ def _values(traces):
 
 
 def _layout(exp, panels, stops, peaks, decreases, missing, partial):
-    if exp.type == "coverage_with_filter":
+    if exp.type == "coverage_with_filter_fast":
         block = [[{}, {}, None], [{}, {}, None], [{}, {}, {}]]
     elif exp.type == "issues_after_filter_fast":
         block = [[{}, {}, {}], [{}, {}, {}], [None, {}, {}]]
@@ -361,6 +386,9 @@ def _layout(exp, panels, stops, peaks, decreases, missing, partial):
                 xlabel = "Remaining files (% of initial set)"
                 fig.update_xaxes(ticksuffix="%", row=row, col=col)
             fig.update_xaxes(autorange="reversed", row=row, col=col)
+            xs = [x for trace in traces for x in trace.x if isinstance(x, (int, float))]
+            if xs:
+                numeric_ticks(fig.get_subplot(row, col).xaxis, [min(xs), max(xs)])
         else:
             xlabel = {"score_per_measure": "Dataset", "measure_per_set": "Measure"}.get(
                 exp.type
@@ -374,6 +402,15 @@ def _layout(exp, panels, stops, peaks, decreases, missing, partial):
             ("first panhard decrease", stops.get(key), tool_color(PANHARD, 0), "dash", 2),
         ):
             if position is not None:
+                if isinstance(position, list):
+                    lo, hi = min(position), max(position)
+                    if lo != hi:
+                        fig.add_vrect(x0=lo, x1=hi, name=name, legendgroup=name, layer="below",
+                                      line_width=0, fillcolor=color, opacity=0.16,
+                                      showlegend=name not in marker_legend, row=row, col=col)
+                        marker_legend.add(name)
+                        continue
+                    position = lo
                 fig.add_vline(x=position, name=name, legendgroup=name,
                               showlegend=name not in marker_legend,
                               line=dict(color=color, dash=dash, width=width), row=row, col=col)
@@ -406,7 +443,7 @@ def _layout(exp, panels, stops, peaks, decreases, missing, partial):
         title=title,
         margin=dict(t=130, b=bottom),
         title_y=1, title_yanchor="top", title_pad_t=8,
-        boxmode="overlay" if exp.type in ("coverage_with_filter", "issues_after_filter_fast") else "group",
+        boxmode="overlay" if exp.type in ("coverage_with_filter_fast", "issues_after_filter_fast") else "group",
         barmode="overlay" if exp.type in ("score_per_measure", "measure_per_set") else "group",
         height=inner_height + 130 + bottom,
         showlegend=exp.type != "score_per_measure",
@@ -417,9 +454,9 @@ def _layout(exp, panels, stops, peaks, decreases, missing, partial):
 
 def render_job_preview(experiment, job, results_dir: Path):
     results = collect_cells(experiment, results_dir)
-    assigned = {cell: results[cell] for cell in job.cells()}
+    assigned = {cell: for_seed(results[cell], job.seed) for cell in job.cells()}
     build_figure(experiment, assigned).write_html(
-        results_dir / f"{job.id}.html", include_plotlyjs=True, auto_open=False
+        results_dir / f"{job.id}.html", include_plotlyjs=True, post_script=ZOOM_TICKS, auto_open=False
     )
 
 
@@ -429,7 +466,7 @@ def render(experiment, results_dir: Path, output_dir: Path):
     figure = build_figure(experiment, cells)
     figure.write_html(
         output_dir / f"{experiment.id}.html",
-        include_plotlyjs="directory",
+        include_plotlyjs="directory", post_script=ZOOM_TICKS,
         auto_open=False,
     )
     preview = output_dir / f"{experiment.id}.svg"

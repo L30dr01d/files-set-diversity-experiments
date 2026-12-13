@@ -16,7 +16,7 @@ const base = import.meta.env.BASE_URL;
     <p>Latest results of {experiments.length} {experiments.length === 1 ? 'experiment' : 'experiments'}. Select a plot to view it and download the original files.</p>
   </header>
   {groups.length > 0 && <div role="tablist" aria-label="Experiment type">
-    {groups.map(([type], i) => <button type="button" role="tab" id={`tab-${i}`}
+    {groups.map(([type], i) => <button type="button" role="tab" data-type={type} id={`tab-${i}`}
       aria-controls={`panel-${i}`} aria-selected={i === 0 ? 'true' : 'false'} tabindex={i === 0 ? 0 : -1}>
       {type.replaceAll('_', ' ')}
     </button>)}
@@ -52,15 +52,28 @@ const base = import.meta.env.BASE_URL;
 
 <script>
   const tabs = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
-  function select(index: number) {
+  function select(index: number, userAction = true) {
     for (const [i, tab] of tabs.entries()) {
       const active = i === index;
       tab.setAttribute('aria-selected', String(active));
       tab.tabIndex = active ? 0 : -1;
       document.getElementById(tab.getAttribute('aria-controls')!)!.hidden = !active;
     }
-    tabs[index].focus();
+    if (userAction) {
+      const url = new URL(location.href);
+      url.searchParams.set('type', tabs[index].dataset.type!);
+      history.replaceState(history.state, '', url);
+      tabs[index].focus();
+    }
   }
+  function restore() {
+    const type = new URL(location.href).searchParams.get('type');
+    const index = tabs.findIndex(tab => tab.dataset.type === type);
+    if (tabs.length) select(Math.max(0, index), false);
+  }
+  restore();
+  window.addEventListener('pageshow', restore);
+  window.addEventListener('popstate', restore);
   tabs.forEach((tab, i) => {
     tab.addEventListener('click', () => select(i));
     tab.addEventListener('keydown', event => {

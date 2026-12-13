@@ -6,7 +6,7 @@ from cwm import Needle, parse_messages
 from fast_filter.reduce import reduce_paths
 from fast_filter.suite import list_test_files
 
-from .coverage_with_filter import (
+from .coverage_with_filter_fast import (
     FILTER_DRAWS, _default_adequate, _stored_profiles, adequate_draws,
 )
 from .instrumented_analyzers import (

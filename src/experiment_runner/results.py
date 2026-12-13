@@ -6,8 +6,8 @@ from hashlib import sha256
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from .config import Experiment, TIMING_TYPE
-from .measurements import Measurement, measurements
+from .config import Experiment, REPEATED_RANDOM_TYPES, TIMING_TYPE, random_seeds
+from .measurements import Measurement, ci_measurements, measurements
 
 
 def subset_digest(paths):
@@ -38,9 +38,64 @@ def write_cell(
     Path(f.name).replace(target)
 
 
+def seed_runs(data):
+    if not data:
+        return []
+    return data["runs"] if "runs" in data else [data]
+
+
+def for_seed(data, seed):
+    if data is None or seed is None:
+        return data
+    return {"runs": [run for run in seed_runs(data) if run["seed"] == seed]}
+
+
+def _without_resource_readings(run):
+    steps = []
+    for step in run["steps"]:
+        if "measures" in step:
+            measures = {name: {k: v for k, v in reading.items() if k not in ("seconds", "peak_memory_mib")}
+                        for name, reading in step["measures"].items()}
+            step = {**step, "measures": measures}
+        steps.append(step)
+    return {**run, "steps": steps}
+
+
+def merge_runs(*payloads):
+    by_seed = {}
+    initial = None
+    for data in payloads:
+        for run in seed_runs(data):
+            first = run["steps"][0]
+            identity = first["remaining_count"], first.get("subset_digest")
+            if initial is not None and identity != initial:
+                raise ValueError("random runs have a different initial set")
+            initial = identity
+            seed = run["seed"]
+            previous = by_seed.setdefault(seed, run)
+            if previous != run and _without_resource_readings(previous) != _without_resource_readings(run):
+                raise ValueError(f"conflicting result for seed {seed}")
+    return {"runs": [by_seed[seed] for seed in sorted(by_seed)]}
+
+
 def validate_payload(experiment, column, data):
     if data is None:
         return
+
+    if experiment.type in REPEATED_RANDOM_TYPES:
+        if "runs" in data:
+            seeds = [run["seed"] for run in data["runs"]]
+            if len(set(seeds)) != len(seeds):
+                raise ValueError("duplicate random seed")
+            for run in data["runs"]:
+                validate_payload(experiment, column, run)
+            merge_runs(data)
+            return
+        if type(data["seed"]) is not int or data["seed"] not in random_seeds(experiment):
+            raise ValueError("unexpected random seed")
+        counts = [step["remaining_count"] for step in data["steps"]]
+        if not counts or counts != list(range(counts[0], 1, -1)):
+            raise ValueError("incomplete one-file removal sequence")
 
     def score(measure):
         value = measure["value"]
@@ -68,7 +123,7 @@ def validate_payload(experiment, column, data):
             if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
                 raise ValueError(f"invalid {field}")
     elif kind == "issues_after_filter_fast":
-        from .coverage_with_filter import FILTER_DRAWS
+        from .coverage_with_filter_fast import FILTER_DRAWS
         from .issues_after_filter_fast import ANALYZERS, METRICS, SETS
 
         for tool, _, _ in ANALYZERS:
@@ -99,8 +154,8 @@ def validate_payload(experiment, column, data):
                 if (any(type(counts[k]) is not int or counts[k] < 0 for k in ("files", "total", "unique"))
                         or counts["files"] != step["remaining_count"] or counts["unique"] > counts["total"]):
                     raise ValueError("invalid issue counts")
-    elif kind == "coverage_with_filter":
-        from .coverage_with_filter import BUDGET_PERCENTS, PLOT_ROWS
+    elif kind == "coverage_with_filter_fast":
+        from .coverage_with_filter_fast import BUDGET_PERCENTS, PLOT_ROWS
 
         for tool, _, _ in PLOT_ROWS:
             for metric in ("line", "mcdc", "joint"):
@@ -125,17 +180,24 @@ def validate_payload(experiment, column, data):
                         float(measurements["line"])
                         float(measurements["mcdc"])
                 else:
-                    score(step["measures"][column])
+                    if kind == "score_for_pure_random":
+                        for name in dict.fromkeys(("panhard-measure", *experiment.tools)):
+                            score(step["measures"][name])
+                        score({"value": step["measures"]["panhard-measure"]["residual"]})
+                    else:
+                        score(step["measures"][column])
 
 
 def collect_cells(experiment: Experiment, directory: Path) -> dict:
-    expected = {
-        cell: job.id
-        for job in measurements(experiment)
-        for cell in job.cells()
-    }
+    jobs = measurements(experiment)
+    if experiment.type == "score_for_pure_random":
+        jobs.extend(ci_measurements(experiment))
+    expected = {}
+    for job in jobs:
+        for cell in job.cells():
+            expected.setdefault(cell, {})[job.id] = job
     found = {}
-    for path in directory.glob(f"**/{experiment.id}/*.json"):
+    for path in sorted(directory.glob(f"**/{experiment.id}/*.json")):
         record = json.loads(path.read_text())
         if record["experiment"] != experiment.id:
             raise ValueError(f"unexpected experiment in {path}")
@@ -146,15 +208,21 @@ def collect_cells(experiment: Experiment, directory: Path) -> dict:
             columns = ("panhard", "fast")
         for result_column in columns:
             key = dataset, result_column
-            if key not in expected or (not legacy and record.get("measurement") != expected[key]):
+            if key not in expected or (not legacy and record.get("measurement") not in expected[key]):
                 raise ValueError(f"unexpected result coordinates in {path}")
             if value is not None and not isinstance(value, dict):
                 raise ValueError(f"invalid result in {path}")
             try:
                 validate_payload(experiment, result_column, value)
+                if not legacy and value is not None:
+                    seed = expected[key][record["measurement"]].seed
+                    if seed is not None and [r["seed"] for r in seed_runs(value)] != [seed]:
+                        raise ValueError(f"expected a single draw for seed {seed}")
             except (KeyError, TypeError, AttributeError, ValueError) as exc:
                 raise ValueError(f"invalid payload in {path}: {exc}") from exc
-            if key in found and value != found[key]:
+            if key in found and experiment.type in REPEATED_RANDOM_TYPES:
+                value = merge_runs(found[key], value)
+            elif key in found and value != found[key]:
                 raise ValueError(f"conflicting result for {key} in {path}")
             found[key] = value
     return {key: found.get(key) for key in expected}

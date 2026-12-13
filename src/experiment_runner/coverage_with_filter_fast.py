@@ -6,6 +6,7 @@ from heapq import merge
 from math import ceil, floor
 from pathlib import Path
 
+from experiment_runner.plot_numbers import format_matplotlib
 from experiment_runner.config import Experiment
 from experiment_runner.instrumented_analyzers import (
     ANALYZERS,
@@ -69,7 +70,7 @@ def plot_coverage_bars(results: dict, experiment: Experiment, dataset_size: int)
         for ax, _ in panels:
             ax.set_ylim(*limits)
             ax.yaxis.set_major_locator(MaxNLocator(integer=True))
-    return fig
+    return format_matplotlib(fig)
 
 
 def _default_reduce(files_dir: Path, algo: str, percent: float) -> list[str]:
@@ -188,7 +189,7 @@ def _write_figure(
         raise RuntimeError(f"SVG not written: {png.with_suffix('.svg')}")
 
 
-def run_coverage_with_filter(
+def run_coverage_with_filter_fast(
     experiment: Experiment,
     root: Path,
     *,
@@ -201,7 +202,7 @@ def run_coverage_with_filter(
     timeout: float = DESIGN_TIMEOUT_SECONDS,
 ) -> dict:
     if len(experiment.datasets) != 1:
-        raise ValueError("coverage_with_filter requires exactly one dataset")
+        raise ValueError("coverage_with_filter_fast requires exactly one dataset")
     if reduce_fn is None:
         reduce_fn = _default_reduce
     if adequate_fn is None:

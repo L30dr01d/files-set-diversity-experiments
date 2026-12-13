@@ -1,8 +1,8 @@
 """Expand an experiment into independently runnable measurements."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
-from .config import Experiment, FASTR_ALGORITHMS, TIMING_TYPE
+from .config import Experiment, FASTR_ALGORITHMS, TIMING_TYPE, random_seeds
 
 
 @dataclass(frozen=True)
@@ -10,6 +10,7 @@ class Measurement:
     id: str
     datasets: tuple[str, ...]
     columns: tuple[str, ...]
+    seed: int | None = None
 
     def cells(self):
         for dataset in self.datasets:
@@ -35,3 +36,11 @@ def measurements(exp: Experiment) -> list[Measurement]:
         for group in groups:
             jobs.append(Measurement(f"{exp.id}.{len(jobs) + 1}", (dataset,), group))
     return jobs
+
+def ci_measurements(exp: Experiment):
+    for job in measurements(exp):
+        if exp.type == "score_for_pure_random":
+            for seed in random_seeds(exp):
+                yield replace(job, id=f"{job.id}.seed-{seed}", seed=seed)
+        else:
+            yield job

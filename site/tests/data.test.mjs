@@ -9,7 +9,7 @@ test('ordered metadata reports available plots and requires safe unique IDs', as
   const root = await mkdtemp(join(tmpdir(), 'gallery-data-'));
   const config = join(root, 'experiments.json');
   const plots = join(root, 'plots');
-  const entries = [{ id: 'z_last', type: 'score_for_panhard', options: { ranking: 'dpi' }, title: 'A < B & "quoted"' }, { id: 'a_first', type: 'coverage_with_filter', title: 'A long title '.repeat(20) }];
+  const entries = [{ id: 'z_last', type: 'score_for_panhard', options: { ranking: 'dpi' }, title: 'A < B & "quoted"' }, { id: 'a_first', type: 'coverage_with_filter_fast', title: 'A long title '.repeat(20) }];
   try {
     await mkdir(plots);
     await writeFile(config, JSON.stringify({ experiments: entries }));
@@ -18,6 +18,9 @@ test('ordered metadata reports available plots and requires safe unique IDs', as
     }
     const complete = entries.map(entry => ({ ...entry, hasSvg: true, hasPng: true }));
     assert.deepEqual(loadExperiments(config, plots), complete);
+    await writeFile(config, JSON.stringify({ experiments: [{ ...entries[1], type: 'coverage_with_filter' }] }));
+    assert.deepEqual(loadExperiments(config, plots), [complete[1]]);
+    await writeFile(config, JSON.stringify({ experiments: entries }));
     for (const ext of ['svg', 'png']) {
       const path = join(plots, `z_last.${ext}`);
       await rm(path);

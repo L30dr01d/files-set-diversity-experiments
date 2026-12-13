@@ -31,7 +31,7 @@ export function loadExperiments(
       ...(disable_reason === undefined ? {} : { disable_reason }),
       id,
       title,
-      type,
+      type: type === 'coverage_with_filter' ? 'coverage_with_filter_fast' : type,
       ...(type.endsWith('_panhard') && (options?.ranking === 'dpi' || options?.ranking === 'rni')
         ? { options: { ranking: options.ranking } } : {}),
       ...(statSync(resolve(plotsDir, `${id}.html`), { throwIfNoEntry: false })?.isFile() ? { hasHtml: true } : {}),

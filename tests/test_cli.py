@@ -65,7 +65,7 @@ def test_missing_json_exits_one(tmp_path: Path, capsys):
     ("score_for_fastr", ["FAST++", "FAST-CS"]),
     ("score_for_random_filter", ["fake-measure"]),
     ("score_for_panhard", ["fake-measure"]),
-    ("coverage_with_filter", ["coverage"]),
+    ("coverage_with_filter_fast", ["coverage"]),
     ("coverage_with_filter_panhard", ["coverage"]),
 ])
 def test_whole_experiment_workers_write_common_records(tmp_path, monkeypatch, kind, columns):

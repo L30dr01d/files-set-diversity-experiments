@@ -7,6 +7,7 @@ import time
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
+from experiment_runner.plot_numbers import format_matplotlib
 from experiment_runner.config import Experiment, FASTR_ALGORITHMS
 from experiment_runner.paths import dataset_dir, load_score
 from experiment_runner.plotting import tool_color
@@ -196,4 +197,4 @@ def plot_budget_grid(results: dict, experiment: Experiment):
             ax.set_xlim(-0.5, len(BUDGET_PCTS) - 0.5)
             ax.legend(fontsize=8)
             ax.grid(axis="y", alpha=0.3)
-    return fig
+    return format_matplotlib(fig)

@@ -12,13 +12,13 @@ export function getStaticPaths() {
 }
 
 interface Props { experiment: Experiment }
-const { experiment: { id, title, hasHtml, hasSvg, hasPng, disable_reason } } = Astro.props;
+const { experiment: { id, title, type, hasHtml, hasSvg, hasPng, disable_reason } } = Astro.props;
 const base = import.meta.env.BASE_URL;
 ---
 
 <Layout title={title} viewer>
   <header>
-    <a class="back-link" href={base}>← Experiments</a>
+    <a class="back-link" href={`${base}?type=${encodeURIComponent(type)}`}>← Experiments</a>
     <h1>{title}</h1>
     {hasHtml && !disable_reason ? <nav aria-label="Download plot">
       <a href={`${base}plots/${id}.html`}>Open raw</a>
@@ -113,8 +113,16 @@ const base = import.meta.env.BASE_URL;
     container-type: size;
     overflow: auto;
   }
+  .zoomable-plot:not([data-zoomed]) .plot-scroll { overflow: hidden; }
   .plot-scroll:focus-visible { outline: 2px solid var(--pico-primary); }
   .frame-size { position: relative; width: 100%; height: 100%; margin-inline: auto; overflow: hidden; }
+  .frame-size::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border: 1px solid var(--pico-muted-color);
+    pointer-events: none;
+  }
   .plot-scroll iframe { position: absolute; inset: 0 auto auto 0; transform-origin: top left; border: 0; width: 100%; height: 100%; }
   .plot-scroll img {
     display: block;
@@ -175,10 +183,12 @@ const base = import.meta.env.BASE_URL;
         doc.body.style.overflow = 'hidden';
         doc.body.style.margin = '0';
       }
-      const graph = doc?.querySelector<HTMLElement>('.js-plotly-plot');
-      const width = image ? image.naturalWidth : Math.max(1100, viewport.clientWidth);
-      const height = image ? image.naturalHeight : (graph?.offsetHeight ?? 0);
-      if (!width || !height || (!image && !graph?.offsetHeight)) return;
+      const graph = doc?.querySelector<HTMLElement & {layout?: {height?: number}}>('.js-plotly-plot');
+      const width = image ? image.naturalWidth : Math.max(1100, viewport.offsetWidth);
+      // The outer viewport stays the same size when scrollbars appear. Size
+      // responsive graphs from it before scaling their iframe to fit.
+      const height = image ? image.naturalHeight : (graph?.layout?.height ?? viewport.offsetHeight);
+      if (!width || !height || (!image && !graph)) return;
       const byWidth = viewport.clientWidth / width;
       const byHeight = viewport.clientHeight / height;
       const fitted = Math.min(byWidth, byHeight);
@@ -186,14 +196,14 @@ const base = import.meta.env.BASE_URL;
       const scale = dimension === 'width' ? byWidth : dimension === 'height' ? byHeight : fitted * zoomPercent / 100;
       zoomPercent = Math.round(100 * scale / fitted);
       const target = image ?? frame!.parentElement!;
-      target.style.width = width * scale + 'px';
-      target.style.height = height * scale + 'px';
+      target.style.width = Math.floor(width * scale) + 'px';
+      target.style.height = Math.floor(height * scale) + 'px';
       if (frame) {
         frame.style.width = width + 'px';
         frame.style.height = height + 'px';
         frame.style.transform = `scale(${scale})`;
       }
-      plot.toggleAttribute('data-zoomed', zoomPercent > 100);
+      plot.toggleAttribute('data-zoomed', scale > fitted);
       zoomSlider.max = String(Math.max(500, zoomPercent));
       zoomSlider.value = String(zoomPercent);
       zoomLevel.value = zoomPercent + '%';

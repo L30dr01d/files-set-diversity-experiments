@@ -41,7 +41,7 @@ def test_worker_draws_and_figure(tmp_path, monkeypatch):
     def adequate(suite, whitebox):
         return [i for i, row in enumerate(whitebox.read_text().splitlines(), 1) if row]
 
-    monkeypatch.setattr("experiment_runner.coverage_with_filter.call_timed",
+    monkeypatch.setattr("experiment_runner.coverage_with_filter_fast.call_timed",
                         lambda fn, args, **kwargs: fn(*args))
     exp = Experiment("test", "issues_after_filter_fast", "Test", ("sv",), ())
     data = module.run_issues_after_filter_fast(exp, tmp_path, output_dir=tmp_path / "out",
@@ -107,7 +107,7 @@ def test_singleton_budget_and_adequacy(tmp_path, monkeypatch):
         (directory / "diagnostics.txt").write_text("")
         return hits
 
-    monkeypatch.setattr("experiment_runner.coverage_with_filter.call_timed",
+    monkeypatch.setattr("experiment_runner.coverage_with_filter_fast.call_timed",
                         lambda fn, args, **kwargs: fn(*args))
     experiment = Experiment("test", "issues_after_filter_fast", "Test", ("sv",), ())
     data = module.run_issues_after_filter_fast(experiment, tmp_path, output_dir=tmp_path / "out",

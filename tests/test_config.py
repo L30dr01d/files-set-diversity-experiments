@@ -32,7 +32,7 @@ def test_known_experiment_types():
             "timing_panhard_vs_fast_adequate",
             "issues_after_filter_fast",
             "issues_after_filter_panhard",
-            "coverage_with_filter",
+            "coverage_with_filter_fast",
             "coverage_with_filter_panhard",
         }
     )
@@ -43,7 +43,7 @@ def test_coverage_with_filter_experiment_is_configured():
     loaded = load_experiments(repo / "experiments.json")
     matches = [exp for exp in loaded if exp.id == "22_coverage_wih_filter_random_sv"]
     assert len(matches) == 1
-    assert matches[0].type == "coverage_with_filter"
+    assert matches[0].type == "coverage_with_filter_fast"
     assert matches[0].datasets == ("001_random_sv_50",)
     assert matches[0].tools == ()
 
@@ -238,7 +238,7 @@ def test_load_config_accepts_existing_dirs(tmp_path: Path):
 def test_explicit_empty_tools_are_valid(tmp_path, tools):
     record = {
         "id": "coverage",
-        "type": "coverage_with_filter",
+        "type": "coverage_with_filter_fast",
         "title": "Coverage",
         "datasets": ["dataset"],
         "tools": tools,

@@ -55,10 +55,6 @@ jobs:
       experiment_ids: |
         [
           "18_langs_and_solutions",
-          "19_50_sv_panhard_filter_dpi",
-          "19_50_sv_panhard_filter_rni",
-          "19_150_sv_panhard_filter_dpi",
-          "19_150_sv_panhard_filter_rni",
           "20_algo_panhard_filter_dpi",
           "20_algo_panhard_filter_rni",
           "21_samle_sv_panhard_filter_dpi",

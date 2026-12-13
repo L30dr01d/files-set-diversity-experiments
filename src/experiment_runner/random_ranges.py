@@ -1,0 +1,67 @@
+"""Plotly envelopes over seeded one-file removal traces."""
+
+from collections import defaultdict
+from itertools import groupby
+
+import plotly.graph_objects as go
+
+from .plotting import RESIDUAL_COLOR, first_decrease_position, peak_position
+from .score_for_panhard import PANHARD
+
+
+def envelope(runs, getter, label, color, *, percent=False, landmarks=()):
+    samples = defaultdict(list)
+    for run in runs:
+        for step in run["steps"]:
+            values = samples[step["remaining_count"]]
+            value = getter(step)
+            if value is not None:
+                values.append(value)
+    traces = []
+    counts = sorted(samples, reverse=True)
+    for present, section in groupby(counts, key=lambda count: bool(samples[count])):
+        section = list(section)
+        if not present:
+            continue
+        x = [100 * n / counts[0] for n in section] if percent else section
+        low = [min(samples[n]) for n in section]
+        high = [max(samples[n]) for n in section]
+        text = []
+        for n in section:
+            events = [f"{name}: {len(positions)}/{len(runs)} runs"
+                      for name, positions in landmarks if positions and min(positions) <= n <= max(positions)]
+            text.append("<br>".join([f"{n} files", f"{len(samples[n])} contributing runs", *events]))
+        for y, fill in ((low, None), (high, "tonexty")):
+            traces.append(go.Scatter(x=x, y=y, name=label, mode="lines+markers",
+                                     line=dict(color=color, width=1), marker_size=3,
+                                     text=text, customdata=list(zip(low, high)),
+                                     hovertemplate="%{text}<br>Min %{customdata[0]} · Max %{customdata[1]}",
+                                     fill=fill))
+    return traces
+
+
+def score_ranges(runs, tools, colors):
+    landmarks = defaultdict(list)
+    for run in runs:
+        steps = run["steps"]
+        x = [step["remaining_count"] for step in steps]
+        for tool in (PANHARD, "levassor-measure"):
+            if not steps or tool not in steps[0]["measures"]:
+                continue
+            values = [step["measures"][tool]["value"] for step in steps]
+            name = "first panhard decrease" if tool == PANHARD else "first levassor decrease"
+            decrease = first_decrease_position(x, values)
+            if decrease is not None:
+                landmarks[name].append(decrease)
+            if tool == PANHARD:
+                residuals = [step["measures"][tool]["residual"] for step in steps]
+                peak = peak_position(x, residuals, values)
+                if peak is not None:
+                    landmarks["Maximum Panhard + residual"].append(peak)
+    traces = []
+    for tool in dict.fromkeys((PANHARD, *tools)):
+        traces.extend(envelope(runs, lambda s: s["measures"][tool]["value"], tool, colors[tool],
+                               landmarks=landmarks.items()))
+    traces.extend(envelope(runs, lambda s: s["measures"][PANHARD]["residual"], "Residual",
+                           RESIDUAL_COLOR, landmarks=landmarks.items()))
+    return traces, landmarks

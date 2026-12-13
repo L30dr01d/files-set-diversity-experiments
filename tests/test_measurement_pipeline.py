@@ -90,7 +90,7 @@ def test_split_partial_and_local(tmp_path, monkeypatch):
         "score_for_fastr",
         "score_for_random_filter",
         "score_for_panhard",
-        "coverage_with_filter",
+        "coverage_with_filter_fast",
         "coverage_with_filter_panhard",
         "measure_per_set",
     ],
@@ -151,7 +151,7 @@ def test_panhard_fit_includes_residual():
     )
     lo, hi = fig.layout.yaxis.range
     assert lo < 0.2 and 0.5 < hi < 0.7
-    assert [(s.name, s.x0) for s in fig.layout.shapes] == [("Maximum Panhard + residual", 2), ("first panhard decrease", 2)]
+    assert [(s.name, s.x0) for s in fig.layout.shapes] == [("Maximum Panhard + residual", 2)]
 
 
 def test_configuration_failure_fails_worker(tmp_path, monkeypatch):
@@ -167,9 +167,9 @@ def test_configuration_failure_fails_worker(tmp_path, monkeypatch):
 
 def test_files_kept_ranges_use_percentages():
     from experiment_runner.config import Experiment
-    from experiment_runner.coverage_with_filter import PLOT_ROWS
+    from experiment_runner.coverage_with_filter_fast import PLOT_ROWS
 
-    exp = Experiment("coverage", "coverage_with_filter", "Coverage", ("data",), ())
+    exp = Experiment("coverage", "coverage_with_filter_fast", "Coverage", ("data",), ())
     data = {
         "dataset_size": 200,
         "budgets": {},
@@ -224,7 +224,7 @@ def test_coverage_residual_peak_and_analyzer_colors():
     fig = build_figure(exp, {(d, "coverage"): dict(stop_count=8, steps=steps) for d in ("a", "b")})
     residuals = [t for t in fig.data if t.name == "Residual"]
     assert [t.showlegend for t in residuals] == [True, False]
-    assert [(s.x0, s.name) for s in fig.layout.shapes[:2]] == [(8, "Maximum Panhard + residual"), (8, "first panhard decrease")]
+    assert [(s.x0, s.name) for s in fig.layout.shapes[:2]] == [(8, "Maximum Panhard + residual"), (6, "first panhard decrease")]
     assert len([s for s in fig.layout.shapes if s.name == "Maximum Panhard + residual"]) == 10
     assert {t.name: t.marker.color for t in fig.data if t.type == "bar"} == {
         "Icarus": "#1f77b4", "Verilator": "#ff7f0e",
@@ -250,7 +250,7 @@ def test_aggregate_removes_empty_preview_and_surfaces_export_error(tmp_path, mon
 
 def test_transposed_coverage_blocks_keep_dataset_values():
     from experiment_runner.config import Experiment
-    exp = Experiment("grid", "coverage_with_filter", "Grid", ("a", "b"), ())
+    exp = Experiment("grid", "coverage_with_filter_fast", "Grid", ("a", "b"), ())
     cells = {}
     for dataset, offset in (("a", 0), ("b", 50)):
         cells[dataset, "coverage"] = dict(dataset_size=100, adequacy={}, budgets={
@@ -271,7 +271,7 @@ def test_levassor_marker_uses_remaining_count_and_trace_color():
     exp = Experiment("score", "score_for_panhard", "Score", ("suite",), (levassor,),
                      options={"ranking": "dpi"})
     steps = [dict(remaining_count=n, measures={
-        levassor: {"value": value}, "panhard-measure": {"value": .5, "residual": .1}
+        levassor: {"value": value}, "panhard-measure": {"value": n / 10, "residual": .1}
     }) for n, value in [(5, .6), (4, None), (3, .3), (2, .2), (1, .1)]]
     fig = build_figure(exp, {("suite", levassor): dict(steps=steps, stop_count=4)})
     traces = {trace.name: trace for trace in fig.data}
