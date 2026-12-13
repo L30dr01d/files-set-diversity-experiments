@@ -132,7 +132,7 @@ def _clear_profraws(profile_dir: Path) -> None:
 
 
 def _run_analyzer(
-    command: list[str], profile_dir: Path, *, timeout: float | None = None
+    command: list[str], profile_dir: Path, *, timeout: float | None = None, output=subprocess.DEVNULL
 ) -> bool:
     # %m merges into <signature>_0.profraw, so a leftover file would only gain hits.
     _clear_profraws(profile_dir)
@@ -146,14 +146,14 @@ def _run_analyzer(
         # Probes and rejected sources are expected. Their text is not a run failure.
         if timeout is None:
             subprocess.run(
-                command, env=env, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                command, env=env, check=False, stdout=output, stderr=subprocess.STDOUT,
             )
             return True
         process = subprocess.Popen(
             command,
             env=env,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            stdout=output,
+            stderr=subprocess.STDOUT,
             start_new_session=True,
         )
     except OSError as exc:
@@ -192,7 +192,7 @@ def _analyzer_images(analyzer: str) -> tuple[Path, dict[str, Path]]:
 
 def _profile_source(
     analyzer: str, source: Path, profile_dir: Path, executable: Path,
-    *, timeout: float | None = None,
+    *, timeout: float | None = None, output=subprocess.DEVNULL,
 ) -> bool:
     with tempfile.TemporaryDirectory() as scratch_name:
         scratch = Path(scratch_name)
@@ -200,7 +200,7 @@ def _profile_source(
             command = iverilog_command(executable, source, scratch / "a.out")
         else:
             command = verilator_command(executable, source, scratch / "mdir")
-        return _run_analyzer(command, profile_dir, timeout=timeout)
+        return _run_analyzer(command, profile_dir, timeout=timeout, output=output)
 
 
 # Keep FAST-R's historical basename, segment, and MC/DC condition IDs.
@@ -216,12 +216,16 @@ input | .data[0].files[] | .filename as $file | select($file | contains("obj_dir
 '''
 
 
-def default_run_file(analyzer: str, source: Path, profile_dir: Path) -> Path:
+def default_run_file(analyzer: str, source: Path, profile_dir: Path, *, capture=False) -> Path:
     executable, images = _analyzer_images(analyzer)
     hits = profile_dir / "hits.txt"
     with tempfile.TemporaryDirectory(dir=profile_dir) as directory:
         scratch = Path(directory)
-        _profile_source(analyzer, source, scratch, executable)
+        if capture:
+            with (profile_dir / "diagnostics.txt").open("wb") as output:
+                _profile_source(analyzer, source, scratch, executable, output=output)
+        else:
+            _profile_source(analyzer, source, scratch, executable)
         raws = sorted(scratch.glob("*.profraw"))
         if not raws:
             raise RuntimeError(f"{analyzer} produced no profile for {source}")

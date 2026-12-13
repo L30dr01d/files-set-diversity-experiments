@@ -649,6 +649,27 @@
         "073_sv-test_cut_first_150"
       ],
       "tools": []
+    },
+    {
+      "id": "27_issues_after_filter_fast",
+      "type": "issues_after_filter_fast",
+      "title": "Known issues retained after FAST filtering",
+      "datasets": ["001_random_sv_50"],
+      "tools": []
+    },
+    {
+      "id": "28_issues_after_filter_panhard_dpi",
+      "type": "issues_after_filter_panhard_dpi",
+      "title": "Known issues retained after Panhard DPI filtering",
+      "datasets": ["001_random_sv_50"],
+      "tools": []
+    },
+    {
+      "id": "29_issues_after_filter_panhard_rni",
+      "type": "issues_after_filter_panhard_rni",
+      "title": "Known issues retained after Panhard RNI filtering",
+      "datasets": ["001_random_sv_50"],
+      "tools": []
     }
   ]
 }

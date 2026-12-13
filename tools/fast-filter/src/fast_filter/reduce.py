@@ -36,10 +36,13 @@ def _selection_to_basenames(selection: list[int], basenames: list[str]) -> list[
 
 
 def reduce(files_dir: Path, algo: str, target_percent: float) -> list[str]:
+    return reduce_paths(list_test_files(files_dir), algo, target_percent)
+
+
+def reduce_paths(paths: list[Path], algo: str, target_percent: float) -> list[str]:
     if algo not in ALGOS:
         allowed = ", ".join(sorted(ALGOS))
         raise ValueError(f"Unknown algo {algo!r}. Allowed: {allowed}")
-    paths = list_test_files(files_dir)
     basenames = [p.name for p in paths]
     budget = budget_from_percent(len(basenames), target_percent)
     with tempfile.TemporaryDirectory(prefix="fast-filter-") as tmp:

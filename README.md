@@ -21,6 +21,7 @@ Experiment types:
 - `score_for_fastr` — FAST++ / FAST-CS budget lines.
 - `score_for_random_filter` — leftover-% boxes; `tools[0]` filters, every tool is plotted.
 - `score_for_panhard_dpi` and `score_for_panhard_rni` — file-count plots using the selected ranking. A shaded band extends one residual on either side of the Panhard measure, and a dashed line marks where filtering would normally stop.
+- `issues_after_filter_fast` — one dataset, ten FAST++ draws at 50%, line adequacy and MC/DC adequacy. Each instrumented compiler runs once per file. Boxplots show files retained, total known-issue matches and distinct IDs. The bundled matching rules come from `found_issues` and the compiler command patterns at [verilog-model revision 0f0f983](https://github.com/DepTyCheck/verilog-model/tree/0f0f983edc699b857956f5e836269e970bffc41b/found_issues).
 - `coverage_with_filter` — one dataset with ten fresh line and MC/DC measurements per budget (100%, 75%, 50%, 25%). The figure shows coverage by budget and files kept for line, MC/DC, and joint adequacy. Verilator and Icarus each have a row, followed by a row of adequacy results for a shared suite that preserves coverage in both tools.
 - `coverage_with_filter_panhard_dpi` and `coverage_with_filter_panhard_rni` — one column per dataset with diversity and its residual band, line coverage, and MC/DC coverage. Instrumented Icarus and Verilator run on every subset in the full trace, including steps past the marked Panhard stop. Set `"tools": []` for coverage experiments to use the built-in tools.
 

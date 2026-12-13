@@ -67,7 +67,7 @@ test('Astro builds an SVG gallery, full plot pages, and downloads at root and re
         assert.deepEqual(elements(detail, 'button').filter(button => 'data-zoom' in button || 'data-fit' in button).map(button => button['aria-label']), ['Fit image']);
         const sliders = elements(detail, 'input').filter(input => 'data-zoom' in input);
         assert.deepEqual(sliders.map(({ type, min, max, value, 'aria-orientation': orientation }) =>
-          [type, min, max, value, orientation]), [['range', '-100', '400', '0', 'vertical']]);
+          [type, min, max, value, orientation]), [['range', '50', '500', '100', 'vertical']]);
         assert.ok(elements(detail, 'button').some(button => 'data-fit' in button && button['aria-disabled'] === 'true'));
         assert.ok(elements(detail, 'div').some(div => div['aria-label'] === 'Plot image' && div.tabindex === '0'));
         assert.equal(links.filter(link => 'download' in link).length, 2);
@@ -99,8 +99,9 @@ test('Astro builds an SVG gallery, full plot pages, and downloads at root and re
     assert.deepEqual(elements(actionRow, 'button').map(button => button['data-export']), ['png', 'svg']);
     const interactiveIndex = await readFile(join(root, 'dist', 'index.html'), 'utf8');
     assert.ok(elements(interactiveIndex, 'img').some(img => img.src === '/ci-experiments/plots/z_last.svg'));
-    assert.ok(elements(interactivePage, 'input').some(input => input['data-zoom'] === '' && input.min === '-100' && input.max === '400'));
-    assert.match(interactivePage, /data-fit[^>]*>0<\/button>/);
+    assert.ok(elements(interactivePage, 'input').some(input => input['data-zoom'] === '' && input.min === '50' && input.max === '500'));
+    assert.deepEqual(elements(interactivePage, 'button').filter(b => b['data-dimension']).map(b => b['data-dimension']), ['width', 'height']);
+    assert.match(interactivePage, /data-fit[^>]*>100<\/button>/);
     assert.equal(elements(interactivePage, 'iframe')[0].src, '/ci-experiments/plots/z_last.html');
     assert.deepEqual(elements(interactivePage, 'button').filter(b => b['data-export'])
       .map(b => b['data-export']), ['png', 'svg']);

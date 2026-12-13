@@ -29,6 +29,14 @@ def compute_cell(exp, dataset, column, root, scratch):
             cell, tools=tuple(dict.fromkeys((exp.filter_tool or exp.tools[0], column)))
         )
         return run_score_for_random_filter(cell, root, **options)[dataset]
+    if exp.type == "issues_after_filter_fast":
+        from .issues_after_filter_fast import run_issues_after_filter_fast
+
+        return run_issues_after_filter_fast(cell, root, output_dir=scratch)
+    if exp.type.startswith("issues_after_filter_panhard_"):
+        from .issues_after_filter_panhard import run_issues_after_filter_panhard
+
+        return run_issues_after_filter_panhard(cell, root, output_dir=scratch)
     if exp.type == "coverage_with_filter":
         return run_coverage_with_filter(cell, root, **options)
     ranking = exp.type.rsplit("_", 1)[1]

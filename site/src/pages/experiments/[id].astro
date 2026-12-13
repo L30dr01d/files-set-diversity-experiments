@@ -44,9 +44,11 @@ const base = import.meta.env.BASE_URL;
               : <img src={`${base}plots/${id}.svg`} alt={`Plot: ${title}`} draggable="false" />}
           </div>
           <div class="zoom-controls" role="group" aria-label="Plot zoom">
-            <output aria-label="Zoom level">0%</output>
-            <button type="button" class="secondary outline" data-fit aria-label="Fit image" aria-disabled="true">0</button>
-            <input type="range" data-zoom min="-100" max="400" value="0" aria-label="Zoom level" aria-orientation="vertical" aria-valuetext="0%" />
+            <output aria-label="Zoom level">100%</output>
+            <button type="button" class="secondary outline" data-fit aria-label="Fit image" aria-disabled="true">100</button>
+            <button type="button" class="secondary outline" data-dimension="width">Width</button>
+            <button type="button" class="secondary outline" data-dimension="height">Height</button>
+            <input type="range" data-zoom min="50" max="500" value="100" aria-label="Zoom level" aria-orientation="vertical" aria-valuetext="100%" />
           </div>
         </>
       : <p>Plot .svg was not found.</p>}
@@ -73,7 +75,7 @@ const base = import.meta.env.BASE_URL;
   .zoom-controls button {
     display: grid;
     place-items: center;
-    width: 40px;
+    width: 3.5rem;
     height: 40px;
     border-radius: var(--pico-border-radius);
     margin: 0;
@@ -85,7 +87,7 @@ const base = import.meta.env.BASE_URL;
     appearance: auto;
     writing-mode: vertical-lr;
     direction: rtl;
-    width: 40px;
+    width: 3.5rem;
     height: clamp(5rem, 25dvh, 10rem);
     margin: 0;
     accent-color: var(--pico-primary);
@@ -98,7 +100,7 @@ const base = import.meta.env.BASE_URL;
     outline: 2px solid var(--pico-primary);
   }
   .zoom-controls output {
-    width: 40px;
+    width: 3.5rem;
     color: var(--pico-muted-color);
     font-size: .85rem;
     text-align: center;
@@ -116,9 +118,10 @@ const base = import.meta.env.BASE_URL;
   .plot-scroll iframe { position: absolute; inset: 0 auto auto 0; transform-origin: top left; border: 0; width: 100%; height: 100%; }
   .plot-scroll img {
     display: block;
-    width: calc(100cqw * var(--plot-zoom, 1));
+    width: 100%;
+    margin-inline: auto;
     max-width: none;
-    height: calc(100cqh * var(--plot-zoom, 1));
+    height: 100%;
     object-fit: contain;
   }
   .zoomable-plot[data-zoomed] .plot-scroll img { cursor: grab; user-select: none; }
@@ -163,44 +166,58 @@ const base = import.meta.env.BASE_URL;
   const zoomLevel = plot?.querySelector('output');
 
   if (plot && viewport && (image || frame) && zoomSlider && fit && zoomLevel) {
-    let zoomPercent = 0;
-    const changeZoom = (percent: number) => {
-      const scale = percent < 0 ? 1 + percent / 200 : 1 + percent / 100;
-      zoomPercent = percent;
+    let zoomPercent = 100;
+    let dimension: string | undefined;
+    const changeZoom = () => {
+      const graph = frame?.contentDocument?.querySelector<HTMLElement>('.js-plotly-plot');
+      const width = image ? image.naturalWidth : Math.max(1100, viewport.clientWidth);
+      const height = image ? image.naturalHeight : (graph?.offsetHeight ?? 0) + 16;
+      if (!width || !height || (!image && !graph?.offsetHeight)) return;
+      const byWidth = viewport.clientWidth / width;
+      const byHeight = viewport.clientHeight / height;
+      const fitted = Math.min(byWidth, byHeight);
+      if (!fitted) return;
+      const scale = dimension === 'width' ? byWidth : dimension === 'height' ? byHeight : fitted * zoomPercent / 100;
+      zoomPercent = Math.round(100 * scale / fitted);
+      const target = image ?? frame!.parentElement!;
+      target.style.width = width * scale + 'px';
+      target.style.height = height * scale + 'px';
       if (frame) {
-        const graph = frame.contentDocument?.querySelector<HTMLElement>('.js-plotly-plot');
-        if (graph?.offsetHeight) {
-          const width = Math.max(1100, viewport.clientWidth);
-          const height = graph.offsetHeight + 16;
-          const fitted = Math.min(viewport.clientWidth / width, viewport.clientHeight / height);
-          frame.style.width = width + 'px';
-          frame.style.height = height + 'px';
-          const zoom = fitted * scale;
-          frame.style.transform = `scale(${zoom})`;
-          frame.parentElement!.style.width = width * zoom + 'px';
-          frame.parentElement!.style.height = height * zoom + 'px';
-        }
-      } else {
-        plot.style.setProperty('--plot-zoom', String(scale));
+        frame.style.width = width + 'px';
+        frame.style.height = height + 'px';
+        frame.style.transform = `scale(${scale})`;
       }
-      plot.toggleAttribute('data-zoomed', percent > 0);
-      zoomLevel.value = (percent > 0 ? '+' : '') + percent + '%';
+      plot.toggleAttribute('data-zoomed', zoomPercent > 100);
+      zoomSlider.max = String(Math.max(500, zoomPercent));
+      zoomSlider.value = String(zoomPercent);
+      zoomLevel.value = zoomPercent + '%';
       zoomSlider.setAttribute('aria-valuetext', zoomLevel.value);
-      fit.setAttribute('aria-disabled', String(percent === 0));
+      fit.setAttribute('aria-disabled', String(zoomPercent === 100));
     };
-    frame?.addEventListener('load', () => changeZoom(zoomPercent));
-    new ResizeObserver(() => changeZoom(zoomPercent)).observe(viewport);
-
-    zoomSlider.addEventListener('input', () => changeZoom(zoomSlider.valueAsNumber));
-    fit.addEventListener('click', () => {
-      zoomSlider.value = zoomSlider.defaultValue;
-      changeZoom(zoomSlider.valueAsNumber);
+    frame?.addEventListener('load', changeZoom);
+    image?.addEventListener('load', changeZoom);
+    new ResizeObserver(changeZoom).observe(viewport);
+    zoomSlider.addEventListener('input', () => {
+      dimension = undefined;
+      zoomPercent = zoomSlider.valueAsNumber;
+      changeZoom();
     });
-    changeZoom(zoomSlider.valueAsNumber);
+    fit.addEventListener('click', () => {
+      dimension = undefined;
+      zoomPercent = 100;
+      changeZoom();
+    });
+    for (const button of plot.querySelectorAll<HTMLButtonElement>('[data-dimension]')) {
+      button.addEventListener('click', () => {
+        dimension = button.dataset.dimension;
+        changeZoom();
+      });
+    }
+    changeZoom();
 
     let drag: { id: number; x: number; y: number } | undefined;
     image?.addEventListener('pointerdown', event => {
-      if (zoomPercent <= 0 || event.pointerType !== 'mouse' || event.button !== 0) return;
+      if (zoomPercent <= 100 || event.pointerType !== 'mouse' || event.button !== 0) return;
       drag = {
         id: event.pointerId,
         x: event.clientX + viewport.scrollLeft,

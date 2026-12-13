@@ -164,7 +164,7 @@ def test_plot_colors_and_stop_line():
     assert by_label["panhard-measure"].get_color() == tool_color("panhard-measure", 0)
     assert by_label["levassor-measure"].get_color() == tool_color("levassor-measure", 1)
     assert list(by_label["Residual"].get_ydata()) == [0.125, 0.125]
-    assert list(by_label["Maximum residual"].get_xdata()) == [0, 0]
+    assert list(by_label["Maximum Panhard + residual"].get_xdata()) == [0, 0]
     stop = by_label["Filter stop"]
     assert list(stop.get_xdata()) == [1, 1]
     assert ax.get_xlabel() == "files count"

@@ -175,7 +175,7 @@ def plot_panhard_grid(results: dict, experiment: Experiment):
             color = tool_color(tool, i)
             if tool == PANHARD:
                 residuals = [step["measures"][tool]["residual"] for step in steps]
-                plot_residual(ax, positions, residuals)
+                plot_residual(ax, positions, residuals, ys)
             ax.plot(
                 positions,
                 ys,

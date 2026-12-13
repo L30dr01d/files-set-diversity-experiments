@@ -52,7 +52,7 @@ jobs:
           python-version: "3.14"
       - uses: astral-sh/setup-uv@v10.3.2
       - run: sudo apt-get update && sudo apt-get install -y bc
-      - if: startsWith(matrix.type, 'coverage_')
+      - if: startsWith(matrix.type, 'coverage_') || startsWith(matrix.type, 'issues_after_filter_')
         run: sudo apt-get install -y clang llvm autoconf autotools-dev bison flex libfl-dev gperf make gcc g++ cmake python3 help2man libelf-dev jq
       - run: uv sync --extra fastr
       - run: |
