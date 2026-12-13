@@ -35,9 +35,14 @@ class MutationLog:
         with self.path.open("a", encoding="utf-8") as stream:
             stream.write(json.dumps(row) + "\n")
 
-        details = " ".join(
-            f"{key}={row[key]}" for key in ("file", "elapsed_ms", "reason") if key in row
-        )
+        keys = ("file", "location", "mutant", "elapsed_ms", "reason")
+        if name in ("execution", "totals"):
+            keys += ("total", "reasons", "mutants", "all_design_timeouts", "labels", "files", "detected")
+        elif name in ("pool", "subsets"):
+            keys += ("eligible", "sizes")
+        details = " ".join(f"{key}={row[key]}" for key in keys if key in row)
+        if name == "totals" and row.get("mutants") and row.get("all_design_timeouts") == row["mutants"]:
+            details += " WARNING: All mutants timed out on every design."
         with suppress(OSError, ValueError):  # stderr may have closed during the stage
             print(f"[{self.job}] {row.get('stage', '')} {name} {details}".rstrip(),
                   file=sys.stderr, flush=True)

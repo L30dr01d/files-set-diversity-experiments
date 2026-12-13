@@ -53,9 +53,9 @@ def test_location_uses_innermost_segment_and_excludes_gaps(tmp_path):
 
 
 def test_disabled_drift():
-    expected = dict(ids=["A", "B", "A"], unknown=False, timeout=False, crash=False)
-    build.check_disabled("a.sv", expected, dict(expected, ids=["B", "A", "A"]))
-    for change in (dict(ids=["A", "B"]), dict(unknown=True)):
+    expected = dict(returncode=1, ids=["A", "B", "A"], unknown=False, timeout=False, crash=False)
+    build.check_disabled("a.sv", expected, dict(expected, unknown=True, crash=True))
+    for change in (dict(ids=["A", "B"]), dict(ids=["B", "A", "A"]), dict(returncode=0)):
         with pytest.raises(RuntimeError, match="a.sv"):
             build.check_disabled("a.sv", expected, dict(expected, **change))
 

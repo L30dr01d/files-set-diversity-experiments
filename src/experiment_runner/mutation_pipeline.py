@@ -10,7 +10,7 @@ from tempfile import NamedTemporaryFile, TemporaryDirectory
 from time import monotonic_ns
 
 from .config import Experiment
-from .mutation_build import _digest as file_digest, build_baseline, prepare
+from .mutation_build import REVISION, _digest as file_digest, build_baseline, prepare
 from .mutation_filters import FILTERS, _digest, _hashes, baseline, filter_row, gather, select
 from .mutation_log import MutationLog
 from .mutation_observations import observe, reasons
@@ -30,6 +30,7 @@ def _context(dataset, log):
     if json.loads(source or "{}").get("vcs_info", {}).get("commit_id") != CWM_REVISION:
         raise ValueError("unexpected CWM revision")
     return dict(experiment=log.experiment, dataset=dataset, seed=log.seed, cwm=CWM_REVISION,
+                verilator=REVISION,
                 catalog_sha256=CATALOG_SHA256, revision=json.loads(CATALOG.read_text())["revision"])
 
 
@@ -54,6 +55,8 @@ def differences(base, current):
     for name, row in current.items():
         flags = ("crash", "timeout", "unknown")
         if (not isinstance(row, dict) or not isinstance(row.get("ids"), list)
+                or type(row.get("returncode")) is not int
+                or not isinstance(row.get("output_limit", False), bool)
                 or not all(isinstance(item, str) and item for item in row["ids"])
                 or not all(isinstance(row.get(key), bool) for key in flags)):
             raise ValueError(f"invalid observation for {name}")
@@ -84,7 +87,8 @@ def execute(index: int, work: Path, log: MutationLog) -> dict:
     if not 0 <= index < SAMPLE_SIZE:
         raise ValueError("invalid mutant index")
     sets, manifest = _inputs(work, log)
-    mutant = manifest["mutants"][index]["id"]
+    selected = manifest["mutants"][index]
+    mutant = selected["id"]
     designs = work / "designs"
     names = sets["members"]["original"]
     if _hashes([designs / name for name in names]) != sets["hashes"]:
@@ -101,6 +105,8 @@ def execute(index: int, work: Path, log: MutationLog) -> dict:
         if file_digest(executable.with_name("verilator_bin")) != manifest["binary_sha256"]:
             raise ValueError("mismatched binary digest")
         for position, name in enumerate(names, 1):
+            log.event("activating", mutant=mutant, file=name,
+                      location=f"{selected['file']}:{selected['line']}:{selected['column']}")
             start = monotonic_ns()
             with TemporaryDirectory(dir=work) as scratch:
                 row = observe(designs / name, executable, Path(scratch), mutant, log)
@@ -132,18 +138,22 @@ def aggregate(work: Path, log: MutationLog) -> dict:
     members = [set(sets["members"][key]) for key in ("original", *FILTERS)]
     detected = [0] * len(members)
     counts = Counter()
+    all_design_timeouts = 0
     for index, path in enumerate(paths):
         row = _read(path)
         if (row["index"] != index or row["mutant"] != manifest["mutants"][index]["id"]
                 or row["manifest_sha256"] != digest):
             raise ValueError(f"wrong identity for mutation job {index}")
         changed = differences(sets["observations"], row["observations"])
+        if all(obs["timeout"] for obs in row["observations"].values()):
+            all_design_timeouts += 1
         for diff in changed.values():
             counts.update(diff)
         _count_detections(detected, members, changed)
     files = list(map(len, members))
     log.event("totals", labels=LABELS, files=files, detected=detected, reasons=counts,
-              total=files[0] * SAMPLE_SIZE)
+              total=files[0] * SAMPLE_SIZE, all_design_timeouts=all_design_timeouts,
+              mutants=SAMPLE_SIZE)
     return dict(labels=list(LABELS), files=files, detected=detected,
                 sampled=[row["normalized_id"] for row in manifest["mutants"]])
 
@@ -166,7 +176,7 @@ def _run(name, job, work, paths, context, log):
         return filter_row(job, base, select(job, base, work, log))
     if name == "gather":
         rows = [json.loads(path.read_text()) for path in (work / "filters").rglob("*.json")]
-        members = gather(base, rows)
+        members = gather(base, rows, work, log)
         log.event("subsets", sizes={k: len(v) for k, v in members.items()})
         return dict(members=members, observations=base["observations"], hashes=base["hashes"],
                     context=context, baseline_sha256=_digest(base))

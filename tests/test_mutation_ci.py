@@ -1,8 +1,6 @@
 import json
 import os
 import shutil
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -34,6 +32,7 @@ def test_stage_dependencies_and_artifacts():
     def job(name):
         return workflow.split(f"\n  {name}:\n")[1].split("\n\n")[0]
 
+    assert "GITHUB_STEP_SUMMARY" not in workflow
     assert "needs: plan" in job("smoke")
     assert """needs.plan.outputs.filter != '{"include":[]}'""" in job("smoke")
     assert "MULL_SMOKE" in job("smoke") and "test_mutation_ci.py" in job("smoke")
@@ -43,7 +42,7 @@ def test_stage_dependencies_and_artifacts():
         body = job(stage)
         assert f"needs: {dependency}" in body
         assert f"mutation-stage 34_mutations {stage}" in body
-        assert "*logs" in body and "*summary" in body
+        assert "*logs" in body
         if stage in ("filter", "execute"):
             assert "fail-fast: false" in body
             assert f"fromJSON(needs.plan.outputs.{stage})" in body
@@ -71,33 +70,39 @@ def test_matrix_and_disabled_campaign(tmp_path, capsys):
     assert not work.exists()
 
 
-def test_full_aggregate_and_summary(tmp_path, monkeypatch):
+@pytest.mark.parametrize("hanging, retained", [(0, 75), (1, 76), (100, 100)])
+def test_full_aggregate_and_job_log(tmp_path, monkeypatch, capsys, hanging, retained):
     names = [str(i) for i in range(150)]
-    normal = dict(ids=[], unknown=False, timeout=False, crash=False)
+    normal = dict(returncode=1, ids=[], unknown=False, timeout=False, crash=False)
     members = dict(zip(("original", *pipeline.FILTERS), [names] + [names[:75]] * 5))
     sets = dict(members=members, observations=dict.fromkeys(names, normal))
     manifest = dict(mutants=[dict(id=str(i), normalized_id=str(i)) for i in range(100)])
     monkeypatch.setattr(pipeline, "_inputs", lambda *_: (sets, manifest))
     for index in range(100):
         observations = dict(sets["observations"])
-        observations[str(index)] = dict(normal, timeout=True)
+        if index >= 100 - hanging:
+            observations = dict.fromkeys(names, dict(normal, timeout=True, returncode=-9))
+        else:
+            observations[str(index)] = dict(normal, timeout=True, returncode=-9)
         row = dict(index=index, mutant=str(index), manifest_sha256=pipeline._digest(manifest),
                    observations=observations)
         pipeline._write(tmp_path / f"observations/{index}.json", dict(row, sha256=pipeline._digest(row)))
     log = MutationLog(tmp_path / "logs/aggregate.jsonl", "34_mutations", "aggregate", 0)
     with log.stage("aggregate"):
         result = pipeline.aggregate(tmp_path, log)
-    assert result["detected"] == [100, 75, 75, 75, 75, 75]
-    log.event("pool", eligible=456)
-    log.event("failed", reason="missing build", elapsed_ms=42, stage="prepare")
-    summary = subprocess.check_output(
-        [sys.executable, ROOT / "tools/mutations/summary.py", tmp_path / "logs"], text=True)
-    for expected in (*pipeline.LABELS, "15000", "0.67%", "456", "missing build", "42 ms"):
-        assert expected in summary
+    assert result["detected"] == [100] + [retained] * 5
+    totals, = [r for r in map(json.loads, log.path.read_text().splitlines()) if r["event"] == "totals"]
+    assert totals["all_design_timeouts"] == hanging
+    assert totals["total"] == 15000
+    assert totals["reasons"]["timeout"] == hanging * 150 + (100 - hanging)
+    stderr = capsys.readouterr().err
+    assert f"all_design_timeouts={hanging}" in stderr
+    assert ("All mutants timed out on every design" in stderr) == (hanging == 100)
 
 
 @pytest.mark.skipif(os.getenv("MULL_SMOKE") != "1", reason="requires Linux Mull toolchain")
-def test_campaign_smoke(tmp_path):
+def test_campaign_smoke(tmp_path, monkeypatch):
+    monkeypatch.setattr("experiment_runner.mutation_observations.MUTANT_TIMEOUT_SECONDS", 5)
     fixture = tmp_path / "datasets/small"
     fixture.mkdir(parents=True)
     for path in sorted((ROOT / "datasets/009_random_sv_150").glob("*.sv"))[:4]:

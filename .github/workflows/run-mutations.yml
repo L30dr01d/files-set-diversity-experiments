@@ -51,13 +51,8 @@ jobs:
           MULL_SMOKE: "1"
         run: |
           mkdir -p work
-          uv run --locked --extra fastr pytest -xvs --basetemp=work/smoke \
+          bash tools/monitor-resources.sh uv run --locked --extra fastr pytest -xvs --basetemp=work/smoke \
             tests/test_mutation_build.py tests/test_mutation_ci.py -k smoke
-      - &summary
-        if: always()
-        run: |
-          echo "### ${{ github.job }} · ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
-          python tools/mutations/summary.py work >> "$GITHUB_STEP_SUMMARY"
       - &logs
         if: always()
         uses: actions/upload-artifact@v7.0.2
@@ -74,14 +69,21 @@ jobs:
       - *python
       - *uv
       - *toolchain
-      - run: uv run --locked --extra fastr python -m experiment_runner mutation-stage 34_mutations baseline --work work
-      - *summary
+      - run: bash tools/monitor-resources.sh uv run --locked --extra fastr python -m experiment_runner mutation-stage 34_mutations baseline --work work
       - *logs
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: mutation-baseline
           overwrite: true
           path: work/baseline.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: mutation-coverage
+          overwrite: true
+          path: |
+            work/baseline/bin/verilator_bin
+            work/profiles/*.profdata
           if-no-files-found: error
 
   filter:
@@ -100,8 +102,7 @@ jobs:
         with:
           name: mutation-baseline
           path: work
-      - run: uv run --locked --extra fastr python -m experiment_runner mutation-stage 34_mutations filter --work work --job "${{ matrix.id }}"
-      - *summary
+      - run: bash tools/monitor-resources.sh uv run --locked --extra fastr python -m experiment_runner mutation-stage 34_mutations filter --work work --job "${{ matrix.id }}"
       - *logs
       - uses: actions/upload-artifact@v7.0.2
         with:
@@ -118,13 +119,19 @@ jobs:
       - *python
       - *uv
       - *download-baseline
+      - run: |
+          sudo apt-get update && sudo apt-get install -y llvm-18
+          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: mutation-coverage
+          path: work
       - uses: actions/download-artifact@v8.0.2
         with:
           pattern: mutation-filter-*
           path: work/filters
           merge-multiple: true
-      - run: uv run --locked --extra fastr python -m experiment_runner mutation-stage 34_mutations gather --work work
-      - *summary
+      - run: bash tools/monitor-resources.sh uv run --locked --extra fastr python -m experiment_runner mutation-stage 34_mutations gather --work work
       - *logs
       - uses: actions/upload-artifact@v7.0.2
         with:
@@ -147,8 +154,7 @@ jobs:
         with:
           name: mutation-sets
           path: work
-      - run: uv run --locked --extra fastr python -m experiment_runner mutation-stage 34_mutations prepare --work work
-      - *summary
+      - run: bash tools/monitor-resources.sh uv run --locked --extra fastr python -m experiment_runner mutation-stage 34_mutations prepare --work work
       - *logs
       - uses: actions/upload-artifact@v7.0.2
         with:
@@ -183,8 +189,7 @@ jobs:
         with:
           name: mutation-build
           path: work
-      - run: uv run --locked --extra fastr python -m experiment_runner mutation-stage 34_mutations execute --work work --job "${{ matrix.id }}"
-      - *summary
+      - run: bash tools/monitor-resources.sh uv run --locked --extra fastr python -m experiment_runner mutation-stage 34_mutations execute --work work --job "${{ matrix.id }}"
       - *logs
       - uses: actions/upload-artifact@v7.0.2
         with:
@@ -207,8 +212,7 @@ jobs:
           pattern: mutation-observation-*
           path: work/observations
           merge-multiple: true
-      - run: uv run --locked --extra fastr python -m experiment_runner mutation-stage 34_mutations aggregate --work work
-      - *summary
+      - run: bash tools/monitor-resources.sh uv run --locked --extra fastr python -m experiment_runner mutation-stage 34_mutations aggregate --work work
       - *logs
       - uses: actions/upload-artifact@v7.0.2
         with:

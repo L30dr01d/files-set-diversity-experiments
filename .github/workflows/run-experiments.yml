@@ -65,19 +65,11 @@ jobs:
           merge-multiple: true
       - run: uv sync --extra fastr
       - run: |
+          monitor=()
           if [[ "$EXPERIMENT_TYPE" == coverage_with_filter* ]]; then
-            (
-              while true; do
-                echo "Resource usage (free -m, df -h)"
-                free -m
-                df -h
-                sleep 60 >/dev/null 2>&1
-              done
-            ) &
-            diagnostics_pid=$!
-            trap 'kill "$diagnostics_pid" 2>/dev/null || true; wait "$diagnostics_pid" 2>/dev/null || true' EXIT
+            monitor=(bash tools/monitor-resources.sh)
           fi
-          uv run python -m experiment_runner worker "$EXPERIMENT_ID" --results-dir results
+          "${monitor[@]}" uv run python -m experiment_runner worker "$EXPERIMENT_ID" --results-dir results
         env:
           EXPERIMENT_ID: ${{ matrix.id }}
           EXPERIMENT_TYPE: ${{ matrix.type }}

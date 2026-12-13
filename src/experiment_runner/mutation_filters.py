@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import os
 import random
 import subprocess
 from pathlib import Path
@@ -46,6 +45,18 @@ def _line_hits(image, scratch, catalog):
     return sorted(hits)
 
 
+def _covered_lines(work, files):
+    image = work / "baseline/bin/verilator_bin"
+    profiles = [work / "profiles" / f"{name}.profdata" for name in files]
+    with TemporaryDirectory(dir=work) as directory:
+        command = _export_command([image], profiles, Path(directory))
+        report = subprocess.check_output([*command, "-summary-only"])
+    covered = json.loads(report)["data"][0]["totals"]["lines"]["covered"]
+    if type(covered) is not int or covered <= 0:
+        raise RuntimeError("invalid LLVM covered line count")
+    return covered
+
+
 def baseline(paths: list[Path], work: Path, log: MutationLog) -> dict:
     paths = sorted(paths, key=lambda p: p.name)
     files = [p.name for p in paths]
@@ -53,19 +64,20 @@ def baseline(paths: list[Path], work: Path, log: MutationLog) -> dict:
         raise ValueError("expected at least two distinct .sv files")
     executable = work / "baseline/bin/verilator"
     observations, lines, catalog = {}, {}, {}
-    work.mkdir(parents=True, exist_ok=True)
+    profiles = work / "profiles"
+    profiles.mkdir(parents=True, exist_ok=True)
     for index, path in enumerate(paths, 1):
         with log.stage("profile", file=path.name, index=index, total=len(paths)):
             with TemporaryDirectory(dir=work) as directory:
                 scratch = Path(directory)
                 observations[path.name] = observe(path, executable, scratch, None, log)
                 lines[path.name] = _line_hits(executable.with_name("verilator_bin"), scratch, catalog)
-                log.event("coverage", covered=len(lines[path.name]), union=len(catalog))
-    # Intern each location once across all designs, omitting the builder's directory.
-    root = os.path.commonpath([str(Path(source).parent) for source, _ in catalog])
-    locations = [f"{Path(source).relative_to(root)}:{line}" for source, line in catalog]
+                # Reuse the sparse profile produced for FAST's per-design line IDs.
+                (scratch / "merged.profdata").replace(profiles / f"{path.name}.profdata")
+    covered = _covered_lines(work, files)
+    log.event("coverage", covered=covered)
     return dict(seed=log.seed, files=files, hashes=_hashes(paths), observations=observations,
-                lines=lines, locations=locations)
+                lines=lines, covered=covered)
 
 
 def _trace(name, paths, log):
@@ -123,18 +135,12 @@ def _fast(name, paths, base, work, log):
         np.random.set_state(numpy_state)
 
 
-def _coverage(base, files):
-    return {line for file in files for line in base["lines"][file]}
-
-
 def _validate(name, base, files):
     if (name not in FILTERS or not isinstance(files, list) or not files
             or sorted(set(files)) != files or not set(files) <= set(base["files"])):
         raise ValueError(f"invalid mutation subset {name}")
     if name == "fast" and len(files) != budget_from_percent(len(base["files"]), 50):
         raise ValueError("wrong FAST budget")
-    if name == "adequate" and _coverage(base, files) != _coverage(base, base["files"]):
-        raise ValueError("FAST adequate lost line coverage")
     if name in ("dpi", "rni", "random") and len(files) < 2:
         raise ValueError(f"too few files for {name}")
 
@@ -151,8 +157,6 @@ def select(name: str, base: dict, work: Path, log: MutationLog) -> list[str]:
         files = _trace(name, paths, log)
     files.sort()
     _validate(name, base, files)
-    log.event("retained", filter=name, files=files, count=len(files),
-              covered=len(_coverage(base, files)), total_lines=len(_coverage(base, base["files"])))
     return files
 
 
@@ -177,7 +181,7 @@ def _row(name, files, seed, digest):
                 membership=_digest(files), params=params[name])
 
 
-def gather(base: dict, rows: list[dict]) -> dict:
+def gather(base: dict, rows: list[dict], work: Path, log: MutationLog) -> dict:
     if len(rows) != len(FILTERS) or {row.get("name") for row in rows} != set(FILTERS):
         raise ValueError("expected exactly one row per mutation filter")
     digest = _digest(base)
@@ -187,5 +191,10 @@ def gather(base: dict, rows: list[dict]) -> dict:
         _validate(name, base, files)
         if row != _row(name, files, base["seed"], digest):
             raise ValueError(f"mismatched filter inputs for {name}")
+        covered = _covered_lines(work, files)
+        log.event("retained", filter=name, files=files, count=len(files),
+                  covered=covered, total_lines=base["covered"])
+        if name == "adequate" and covered != base["covered"]:
+            raise ValueError("FAST adequate lost line coverage")
         selected[name] = files
     return {"original": base["files"], **{name: selected[name] for name in FILTERS}}

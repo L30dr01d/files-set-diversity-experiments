@@ -251,6 +251,9 @@ def default_run_file(analyzer: str, source: Path, profile_dir: Path, *, capture=
     return hits
 
 
+COVERAGE_EXPORT_OPTIONS = ("-ignore-filename-regex=^/usr/|obj_dir", "-num-threads=1")
+
+
 def _export_command(images: Sequence[Path], profraws: Sequence[Path], directory: Path) -> list[str]:
     command = ["llvm-cov", "export", str(images[0])]
     for image in images[1:]:
@@ -270,7 +273,7 @@ def _export_command(images: Sequence[Path], profraws: Sequence[Path], directory:
         inputs = [str(profile_list)]
     subprocess.run(["llvm-profdata", "merge", "-sparse", *inputs, "-o", str(profdata)], check=True)
     command.extend(["-instr-profile", str(profdata)])
-    return [*command, "-ignore-filename-regex=^/usr/|obj_dir", "-num-threads=1"]
+    return [*command, *COVERAGE_EXPORT_OPTIONS]
 
 
 def _summary(images: Sequence[Path], profraws: Sequence[Path], directory: Path) -> dict[str, float]:

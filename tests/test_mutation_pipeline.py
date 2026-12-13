@@ -11,13 +11,13 @@ from experiment_runner.mutation_filters import FILTERS, _hashes
 
 
 def observation(*ids, **flags):
-    return dict(dict(ids=list(ids), crash=False, unknown=False, timeout=False), **flags)
+    return dict(dict(returncode=1, ids=list(ids), crash=False, unknown=False, timeout=False), **flags)
 
 
 def test_per_design_swaps():
     sets = ["ABC", "A", "B", "C", "AB", "A"]
     base = {name: observation(name) for name in "ABC"}
-    rows = [dict(base, A=observation("x", crash=True)), dict(base, B=observation(timeout=True))]
+    rows = [dict(base, A=observation("x", crash=True)), dict(base, B=observation(timeout=True, returncode=-9))]
     rows += [base] * 98
     counts = [0] * 6
     for row in rows:
@@ -45,7 +45,7 @@ def campaign(tmp_path, monkeypatch):
     def baseline(paths, work, log):
         return dict(seed=0, files=names, hashes=_hashes(paths),
                     observations={name: observation(name) for name in names},
-                    lines={name: [0] for name in names}, locations=["a:1"])
+                    lines={name: [0] for name in names}, covered=1)
 
     def prepare(base, work, log):
         binary = work / "bin/verilator_bin"
@@ -54,7 +54,8 @@ def campaign(tmp_path, monkeypatch):
         binary.with_name("verilator").touch()
         with tarfile.open(work / "build.tar", "w") as archive:
             archive.add(binary.parent, "bin")
-        mutants = [dict(id=f"cxx_{i}", normalized_id=f"normalized_{i}", hits=1)
+        mutants = [dict(id=f"cxx_{i}", normalized_id=f"normalized_{i}", hits=1,
+                        file="src/V3Test.cpp", line=10, column=3)
                    for i in range(100)]
         return dict(mutants=mutants, binary_sha256=_digest(binary),
                     build_sha256=_digest(work / "build.tar"))
@@ -63,13 +64,16 @@ def campaign(tmp_path, monkeypatch):
         assert executable.exists()
         (scratch / "run.profraw").touch()
         if mutant == "cxx_0" and path.name in names[:2]:
-            return observation("new", timeout=True, unknown=True)
+            return observation("new", timeout=True, unknown=True, returncode=-9)
         if mutant == "cxx_1" and path.name == "D.sv":
-            return observation(crash=True)
+            return observation(path.name, returncode=0)
+        if mutant == "cxx_2":
+            return observation(path.name, unknown=True, crash=True)
         return observation(path.name)
 
     monkeypatch.setattr(pipeline, "build_baseline", lambda work, log: None)
     monkeypatch.setattr(pipeline, "baseline", baseline)
+    monkeypatch.setattr("experiment_runner.mutation_filters._covered_lines", lambda *_: 1)
     monkeypatch.setattr(pipeline, "prepare", prepare)
     monkeypatch.setattr(pipeline, "select", lambda name, *args: names[:2])
     monkeypatch.setattr(pipeline, "observe", observe)
@@ -92,8 +96,15 @@ def test_stages(campaign):
     assert payload["sampled"] == [f"normalized_{i}" for i in range(100)]
     assert not list(work.rglob("*.profraw"))
     events = [json.loads(line) for line in (work / "logs/execute-0.jsonl").read_text().splitlines()]
-    assert events[-2]["reasons"] == {"ids": 2, "timeout": 2, "unknown": 2}
+    assert events[2]["event"] == "activating"
+    assert events[2]["location"] == "src/V3Test.cpp:10:3"
+    assert events[2]["mutant"] == "cxx_0"
+    assert events[-2]["reasons"] == {"ids": 2, "timeout": 2}
     assert len(events[-2]["slowest"]) == 4
+    logs = work / "logs"
+    for index, expected in [(1, {"returncode": 1}), (2, {})]:
+        events = (logs / f"execute-{index}.jsonl").read_text().splitlines()
+        assert json.loads(events[-2])["reasons"] == expected
     rows = work / "observations"
     (rows / "1.json").write_bytes((rows / "0.json").read_bytes())
     with pytest.raises(ValueError):
@@ -123,7 +134,7 @@ def test_worker_rejects_mismatch(campaign, filename):
     assert not (work / "observations/0.json").exists()
 
 
-@pytest.mark.parametrize("bad", [observation(123), observation(crash=1), {}, None])
+@pytest.mark.parametrize("bad", [observation(123), observation(crash=1), observation(returncode=True), {}, None])
 def test_bad_observations(bad):
     with pytest.raises(ValueError):
         pipeline.differences({"A": observation()}, {"A": bad})

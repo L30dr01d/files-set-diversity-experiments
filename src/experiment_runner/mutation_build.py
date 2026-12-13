@@ -15,12 +15,13 @@ from operator import itemgetter
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from .instrumented_analyzers import COVERAGE_EXPORT_OPTIONS
 from .mutation_log import MutationLog
-from .mutation_observations import observe
+from .mutation_observations import observe, reasons
 
 TOOLS = Path(__file__).resolve().parents[2] / "tools/mutations"
 CONFIG = TOOLS / "mull.yml"
-REVISION = "f037ac50b419f675ea23fa38abfc363505d7b43a"  # Verilator v5.038
+REVISION = "0207a71900ec931471239dc4b6805a5c8dcd39d2"
 FLAGS = ["-O0", "-g", "-grecord-command-line", "-fprofile-instr-generate", "-fcoverage-mapping"]
 PLUGIN = "-fpass-plugin=/usr/lib/mull-ir-frontend-18"
 
@@ -43,10 +44,10 @@ def _adapt_wrapper(wrapper):
     # dash drops keys containing ':' when the Perl wrapper invokes ulimit via sh.
     # Pass Mull keys to env *after* the shell, preserving stack and signal handling.
     code = wrapper.read_text()
-    original = 'run(ulimit_stack_unlimited() . verilator_bin()'
+    original = 'run(ulimit_stack_unlimited() . aslr(1) . verilator_bin()'
     replacement = '''my @keys = grep { /^cxx_/ } keys %ENV;
     my $env = join("", map { "/usr/bin/env " . sh_escape($_ . "=" . $ENV{$_}) . " " } @keys);
-    run(ulimit_stack_unlimited() . $env . verilator_bin()'''
+    run(ulimit_stack_unlimited() . aslr(1) . $env . verilator_bin()'''
     if code.count(original) != 1:
         raise RuntimeError("unexpected Verilator wrapper")
     wrapper.write_text(code.replace(original, replacement))
@@ -84,8 +85,7 @@ def _archive(install):
 
 
 def check_disabled(name, expected, actual):
-    if (Counter(expected["ids"]) != Counter(actual["ids"])
-            or any(expected[k] != actual[k] for k in ("unknown", "timeout", "crash"))):
+    if reasons(expected, actual):
         raise RuntimeError(f"disabled Mull diagnostics differ for {name}")
 
 
@@ -129,7 +129,7 @@ def _discover(binary, scratch, log, *, include_uncovered=False):
             " line_number AS line, column_number AS 'column' FROM mutant"
         )]
     data = _run(["llvm-cov", "export", binary, "-instr-profile", profile,
-                 "-skip-functions", "-skip-branches", "-skip-expansions"], log, capture=True)
+                 *COVERAGE_EXPORT_OPTIONS, "-skip-functions", "-skip-branches", "-skip-expansions"], log, capture=True)
     annotate(rows, json.loads(data))
     return [normalize(row) for row in rows]
 
