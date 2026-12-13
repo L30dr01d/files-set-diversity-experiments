@@ -12,11 +12,26 @@ def test_catalog_groups():
     for exp in experiments:
         prefix = int(exp.id[:2])
         groups[(prefix > 4) + (prefix > 17)].append(exp.id)
-    assert [len(matrix_payload(experiments, ids)["include"]) for ids in groups] == [100, 78, 99]
+    assert [len(matrix_payload(experiments, ids)["include"]) for ids in groups] == [108, 94, 99]
     assert matrix_payload(experiments, []) == {"include": []}
     for invalid in [["unknown"], groups[0] * 2]:
         with pytest.raises(ConfigError):
             matrix_payload(experiments, invalid)
+
+
+def test_levassor_v2_experiments():
+    from experiment_runner.paths import load_score
+
+    assert callable(load_score("levassor-v2"))
+    experiments = load_config(Path(__file__).resolve().parents[1])
+    selected = [exp for exp in experiments if "levassor-v2" in exp.tools]
+    assert {exp.id for exp in selected} == {
+        "01_different_sv_sets",
+        "02_different_content_sets",
+        "11_one_file",
+        "17_similar_random_different_vs_duplicates",
+    }
+    assert all("levassor-measure" in exp.tools for exp in selected)
 
 
 @pytest.mark.parametrize("kind", ["score_for_fastr", "score_for_random_filter", "score_for_panhard"])

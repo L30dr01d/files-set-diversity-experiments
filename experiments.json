@@ -32,7 +32,8 @@
         "panhard-measure",
         "levassor-measure",
         "poisson-measure",
-        "ncd1-measure"
+        "ncd1-measure",
+        "levassor-v2"
       ]
     },
     {
@@ -49,7 +50,8 @@
         "panhard-measure",
         "levassor-measure",
         "poisson-measure",
-        "ncd1-measure"
+        "ncd1-measure",
+        "levassor-v2"
       ]
     },
     {
@@ -183,7 +185,8 @@
         "panhard-measure",
         "levassor-measure",
         "poisson-measure",
-        "ncd1-measure"
+        "ncd1-measure",
+        "levassor-v2"
       ]
     },
     {
@@ -301,7 +304,8 @@
         "panhard-measure",
         "levassor-measure",
         "poisson-measure",
-        "ncd1-measure"
+        "ncd1-measure",
+        "levassor-v2"
       ]
     },
     {
