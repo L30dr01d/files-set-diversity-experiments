@@ -3,7 +3,7 @@ from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .config import ConfigError, Experiment
+from .config import ConfigError, Experiment, TIMING_TYPE
 from .coverage_with_filter import run_coverage_with_filter
 from .coverage_with_filter_panhard import run_coverage_with_filter_panhard
 from .paths import dataset_dir, load_score
@@ -29,6 +29,10 @@ def compute_cell(exp, dataset, column, root, scratch):
             cell, tools=tuple(dict.fromkeys((exp.filter_tool or exp.tools[0], column)))
         )
         return run_score_for_random_filter(cell, root, **options)[dataset]
+    if exp.type == TIMING_TYPE:
+        from .timing_panhard_vs_fast_adequate import run_timing
+
+        return run_timing(exp, dataset, root, scratch)
     if exp.type == "issues_after_filter_fast":
         from .issues_after_filter_fast import run_issues_after_filter_fast
 

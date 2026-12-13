@@ -26,6 +26,7 @@ def test_known_experiment_types():
             "score_for_fastr",
             "score_for_random_filter",
             "score_for_panhard",
+            "timing_panhard_vs_fast_adequate",
             "issues_after_filter_fast",
             "issues_after_filter_panhard",
             "coverage_with_filter",

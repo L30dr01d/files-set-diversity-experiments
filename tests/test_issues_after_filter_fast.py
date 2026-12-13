@@ -61,6 +61,8 @@ def test_worker_draws_and_figure(tmp_path, monkeypatch):
     figure = build_figure(exp, {("sv", "coverage"): data})
     assert len({trace.xaxis for trace in figure.data}) == 8
     assert len(figure.data) == 48
+    assert figure.data[-6].y[0] == [100] * 10
+    assert figure.data[-4].y[0] == [50] * 10
     assert all(len(trace.y[0]) == 10 for trace in figure.data)
 
     import copy

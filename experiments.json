@@ -719,6 +719,14 @@
       "title": "Known issues retained after Panhard RNI filtering",
       "datasets": ["001_random_sv_50"],
       "tools": []
+    },
+    {
+      "id": "30_timing_panhard_vs_fast_adequate",
+      "type": "timing_panhard_vs_fast_adequate",
+      "options": {"ranking": "rni"},
+      "title": "Panhard and FAST line-adequate filtering time",
+      "datasets": ["001_random_sv_50", "018_duplicates_001_sv_100", "009_random_sv_150"],
+      "tools": []
     }
   ]
 }

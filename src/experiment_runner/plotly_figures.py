@@ -6,6 +6,7 @@ from pathlib import Path
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
+from .config import TIMING_TYPE
 from .coverage_with_filter import BUDGET_PERCENTS, GOALS, PLOT_ROWS
 from .plotting import RESIDUAL_COLOR, first_decrease_position, peak_position, tool_color
 from .results import collect_cells
@@ -40,7 +41,34 @@ def _coverage_box(values, category, analyzer, color):
                   mean=[stats["mean"]], boxmean=True)
 
 
+def _timing_figure(exp, cells):
+    datasets = [dataset for dataset in exp.datasets if (dataset, "coverage") in cells]
+    rows = [cells[dataset, "coverage"] or {} for dataset in datasets]
+    panhard = [row.get("panhard_seconds") for row in rows]
+    preparation = [row.get("preparation_seconds") for row in rows]
+    selection = [row.get("filter_seconds") for row in rows]
+    totals = [a + b if a is not None and b is not None else None
+              for a, b in zip(preparation, selection, strict=True)]
+
+    def labels(values):
+        return [f"{value:.3g} s" if value is not None else "" for value in values]
+
+    fig = go.Figure()
+    fig.add_bar(name=f"Panhard {exp.options['ranking'].upper()}", x=datasets, y=panhard,
+                offsetgroup="panhard", text=labels(panhard), textposition="outside", cliponaxis=False)
+    fig.add_bar(name="FAST · coverage and preparation", x=datasets, y=preparation, offsetgroup="fast")
+    fig.add_bar(name="FAST · filtering", x=datasets, y=selection, offsetgroup="fast",
+                text=labels(totals), textposition="outside", cliponaxis=False)
+    missing = sum(value is None for value in panhard + totals)
+    title = exp.title + (f" ({missing} missing)" if missing else "")
+    fig.update_layout(title=title, barmode="stack", yaxis_title="Elapsed time (seconds)",
+                      xaxis_title="Dataset", legend=dict(orientation="h", y=-0.3))
+    return fig
+
+
 def build_figure(exp, cells):
+    if exp.type == TIMING_TYPE:
+        return _timing_figure(exp, cells)
     panels = defaultdict(list)
     decreases = {}
     stops = {}
@@ -94,28 +122,36 @@ def build_figure(exp, cells):
         elif exp.type == "issues_after_filter_fast":
             from .issues_after_filter_fast import SETS
 
-            for metric, title in (*ISSUE_METRICS, ("files", "Files retained")):
+            for metric, title in (*ISSUE_METRICS, ("files", "Files retained (%)")):
                 for tool, label, color in ISSUE_COLUMNS:
                     if metric == "files" and tool == "both":
                         continue
                     issue_tools = _issue_tools(tool)
                     draws = list(zip(*(data.get(t, []) for t in issue_tools), strict=True))
-                    upper = max((sum(d["Original"][metric] for d in group) for group in draws), default=1)
+                    upper = 100 if metric == "files" else max(
+                        (sum(d["Original"][metric] for d in group) for group in draws), default=1
+                    )
                     panel = panels[f"{dataset} · {label} · {title}", title, max(1, upper)]
                     for category in SETS:
-                        values = [sum(d[category][metric] for d in group) for group in draws
-                                  if all(category in d for d in group)]
+                        if metric == "files":
+                            values = [100 * draw[category]["files"] / draw["Original"]["files"]
+                                      for (draw,) in draws if category in draw and draw["Original"]["files"]]
+                        else:
+                            values = [sum(d[category][metric] for d in group) for group in draws
+                                      if all(category in d for d in group)]
                         panel.append(_coverage_box(values, category, label, color))
         elif exp.type.startswith("issues_after_filter_panhard"):
             steps = data.get("steps") or []
             missing += int(payload is not None and not steps)
-            x = [step["remaining_count"] for step in steps]
+            x = [100 * step["remaining_count"] / steps[0]["remaining_count"] for step in steps]
+            stop = data.get("stop_count")
+            stop_pct = 100 * stop / steps[0]["remaining_count"] if steps and stop is not None else None
             scores = [step["score"] for step in steps]
             key = (f"{dataset} · Panhard diversity", "Diversity", 1)
             panels[key].append(go.Scatter(x=x, y=scores, name="Panhard", line_color=colors[PANHARD]))
             peak = _add_residual(panels[key], x, [step["residual"] for step in steps], scores)
             peaks[key] = peak
-            stops[key] = data.get("stop_count")
+            stops[key] = stop_pct
             for metric, title in ISSUE_METRICS:
                 for tool, label, color in ISSUE_COLUMNS:
                     issue_tools = _issue_tools(tool)
@@ -123,7 +159,7 @@ def build_figure(exp, cells):
                     key = (f"{dataset} · {label} · {title}", title, max([1, *values]))
                     panels[key].append(go.Scatter(x=x, y=values, name=label, line_color=color))
                     peaks[key] = peak
-                    stops[key] = data.get("stop_count")
+                    stops[key] = stop_pct
         elif exp.type == "coverage_with_filter":
             for metric, title in GOALS[:2]:
                 for analyzer, label, color in PLOT_ROWS[:-1]:
@@ -306,6 +342,9 @@ def _layout(exp, panels, stops, peaks, decreases, missing, partial):
             xlabel = "Remaining files (% · count · sample size)"
         elif exp.type.startswith(("score_for_panhard", "coverage_with_filter_panhard", "issues_after_filter_panhard")):
             xlabel = "Remaining file count"
+            if exp.type == "issues_after_filter_panhard":
+                xlabel = "Remaining files (% of initial set)"
+                fig.update_xaxes(ticksuffix="%", row=row, col=col)
             fig.update_xaxes(autorange="reversed", row=row, col=col)
         else:
             xlabel = {"score_per_measure": "Dataset", "measure_per_set": "Measure"}.get(

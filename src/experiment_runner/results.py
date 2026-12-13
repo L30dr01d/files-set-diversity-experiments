@@ -6,7 +6,7 @@ from hashlib import sha256
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from .config import Experiment
+from .config import Experiment, TIMING_TYPE
 
 
 def subset_digest(paths):
@@ -59,6 +59,15 @@ def validate_payload(experiment, column, data):
         for budget in BUDGET_PCTS:
             for scorer in experiment.scorers:
                 score(data[str(budget)]["measures"][scorer])
+    elif kind == TIMING_TYPE:
+        if (data["preparation_seconds"] is None) != (data["filter_seconds"] is None):
+            raise ValueError("incomplete FAST timing")
+        for field in ("panhard_seconds", "preparation_seconds", "filter_seconds"):
+            value = data[field]
+            if value is None:
+                continue
+            if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+                raise ValueError(f"invalid {field}")
     elif kind == "issues_after_filter_fast":
         from .coverage_with_filter import FILTER_DRAWS
         from .issues_after_filter_fast import ANALYZERS, METRICS, SETS
