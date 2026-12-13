@@ -24,62 +24,45 @@ BUDGET_PERCENTS = (100, 75, 50, 25)
 FILTER_DRAWS = 10
 ReduceFn = Callable[[Path, str, float], list[str]]
 AdequateFn = Callable[[Path, Path], list[int]]
-PLOT_ROWS = (*reversed(ANALYZERS), ("both", "Both tools", "C2"))
-COLUMNS = (
-    ("line", "Line coverage", False),
-    ("line", "Line adequacy", True),
-    ("mcdc", "MC/DC coverage", False),
-    ("mcdc", "MC/DC adequacy", True),
-    ("joint", "Line and MC/DC adequacy", True),
-)
+PLOT_ROWS = (*reversed(ANALYZERS), ("both", "Both tools", "#9467bd"))
+GOALS = (("line", "Line"), ("mcdc", "MC/DC"), ("joint", "Line + MC/DC"))
 
 
 def plot_coverage_bars(results: dict, experiment: Experiment, dataset_size: int):
     import matplotlib.pyplot as plt
     from matplotlib.ticker import MaxNLocator
 
-    fig, axes = plt.subplots(
-        len(PLOT_ROWS), len(COLUMNS), figsize=(18, 10), constrained_layout=True
-    )
+    fig = plt.figure(figsize=(15, 11), constrained_layout=True)
+    grid = fig.add_gridspec(3, 3)
     fig.suptitle(f"{experiment.title} ({experiment.datasets[0]})")
     files_kept_panels = []
     scale_groups = [files_kept_panels]
     for row, (tool, label, color) in enumerate(PLOT_ROWS):
-        for col, (metric, title, adequate) in enumerate(COLUMNS):
-            ax = axes[row, col]
+        for col, (metric, title) in enumerate(GOALS):
+            adequate = metric == "joint"
             if tool == "both" and not adequate:
-                ax.set_visible(False)
                 continue
+            ax = fig.add_subplot(grid[row, :] if tool == "both" else grid[row, col])
             if adequate:
-                samples = [[
-                    100 * count / dataset_size if dataset_size else 0.0
-                    for count in results["adequacy"][tool][metric]
-                ]]
+                samples = [[100 * n / dataset_size for n in results["adequacy"][tool][goal]
+                            if dataset_size] for goal, _ in GOALS]
+                labels = [name for _, name in GOALS]
                 files_kept_panels.append((ax, samples))
-                ax.set_xticks([])
-                ylabel = "Files kept (%)"
-                ax.set_ylabel(f"{label}\n{ylabel}" if tool == "both" and col == 1 else ylabel)
+                ax.set(title=f"{label} · Adequacy", ylabel="Files kept (%)")
             else:
-                samples = [
-                    [draw[metric] for draw in results["budgets"][tool][str(percent)]]
-                    for percent in BUDGET_PERCENTS
-                ]
+                samples = [[draw[metric] for draw in results["budgets"][tool][str(p)]]
+                           for p in BUDGET_PERCENTS]
+                labels = [f"{p}%" for p in BUDGET_PERCENTS]
                 scale_groups.append([(ax, samples)])
-                ax.set_xticks(range(1, len(BUDGET_PERCENTS) + 1), [f"{p}%" for p in BUDGET_PERCENTS])
-                ax.set_ylabel(f"{label}\nCoverage (%)" if col == 0 else "Coverage (%)")
-            ax.boxplot(
-                samples,
-                widths=0.6,
-                patch_artist=True,
-                manage_ticks=False,
-                boxprops={"facecolor": color},
-                medianprops={"color": "black"},
-            )
-            if row == 0:
-                ax.set_title(title)
+                ax.set(title=f"{label} · {title}", ylabel="Coverage (%)")
+            ax.boxplot(samples, whis=(0, 100), showmeans=True, patch_artist=True,
+                       boxprops={"facecolor": color}, medianprops={"color": "black"})
+            ax.set_xticks(range(1, len(labels) + 1), labels)
             ax.grid(axis="y", alpha=0.3)
     for panels in scale_groups:
         values = [value for _, samples in panels for draws in samples for value in draws]
+        if not values:
+            continue
         low, high = min(values), max(values)
         padding = max(0.5, 0.05 * (high - low))
         limits = floor(low - padding), ceil(high + padding)

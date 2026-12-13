@@ -198,6 +198,10 @@ def test_files_kept_ranges_use_percentages():
                      for tool, _, _ in PLOT_ROWS},
     }
     fig = build_figure(exp, {("data", "coverage"): data})
+    assert len(fig.layout.updatemenus) == 7
+    assert fig.layout.xaxis7.domain == (0, 1)
+    box = next(t for t in fig.data if t.x == ("Line",))
+    assert (box.lowerfence, box.mean, box.upperfence) == ((40,), (42.5,), (45,))
     axis = next(key for key in fig.layout if key.startswith("yaxis")
                 and fig.layout[key].title.text == "Files kept (%)")
     menus = fig.layout.updatemenus

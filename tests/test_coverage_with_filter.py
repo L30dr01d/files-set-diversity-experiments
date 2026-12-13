@@ -221,18 +221,17 @@ def test_fresh_budget_draws_measure_both_metrics_and_render_layout(tmp_path, mon
     }
 
     axes = plotted[0][0].figure.axes
-    assert len(axes) == 15
-    assert [index for index, ax in enumerate(axes) if not ax.get_visible()] == [10, 12]
-    assert [len(samples) for _, samples in plotted] == [4, 1, 4, 1, 1] * 2 + [1, 1, 1]
+    assert len(axes) == 7
+    assert [index for index, ax in enumerate(axes) if not ax.get_visible()] == []
+    assert [len(samples) for _, samples in plotted] == [4, 4, 3] * 2 + [3]
     assert all(len(draws) == 10 for _, samples in plotted for draws in samples)
     assert [tick.get_text() for tick in axes[0].get_xticklabels()] == ["100%", "75%", "50%", "25%"]
-    assert axes[1].get_ylabel() == "Files kept (%)"
-    assert [axes[i].get_ylim() for i in (0, 2, 5, 7)] == [
+    assert axes[2].get_ylabel() == "Files kept (%)"
+    assert [axes[i].get_ylim() for i in (0, 1, 3, 4)] == [
         (-3, 53), (-5, 105), (-4, 71), (-5, 105),
     ]
-    assert {axes[i].get_ylim() for i in (1, 3, 4, 6, 8, 9, 11, 13, 14)} == {(-3, 53)}
-    assert plotted[1][1] == [[50.0] * 10]
-    assert plotted[3][1] == [[0.0] * 10]
+    assert {axes[i].get_ylim() for i in (2, 5, 6)} == {(-3, 53)}
+    assert plotted[2][1] == [[50.0] * 10, [0.0] * 10, [50.0] * 10]
     assert (output / "coverage.png").is_file()
     assert (output / "coverage.svg").is_file()
 
@@ -259,8 +258,8 @@ def test_plot_zooms_in_on_narrow_and_constant_samples():
     try:
         assert figure.get_suptitle() == "Viewer title (ds_one)"
         assert figure.axes[0].get_ylim() == (82, 84)
-        assert figure.axes[2].get_ylim() == (85, 87)
-        assert figure.axes[1].get_ylim() == (24, 26)
+        assert figure.axes[1].get_ylim() == (85, 87)
+        assert figure.axes[2].get_ylim() == (24, 26)
     finally:
         plt.close(figure)
 

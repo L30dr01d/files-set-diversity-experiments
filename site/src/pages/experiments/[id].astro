@@ -33,20 +33,20 @@ const base = import.meta.env.BASE_URL;
         : <button disabled title={disable_reason ?? "SVG file was not found"} aria-label="Download SVG"><DownloadIcon /> SVG</button>}
     </nav>}
   </header>
-  <figure class:list={['plot', !disable_reason && !hasHtml && hasSvg && 'zoomable-plot']}>
+  <figure class:list={['plot', !disable_reason && (hasHtml || hasSvg) && 'zoomable-plot']}>
     {disable_reason
       ? <p>{disable_reason}</p>
-      : hasHtml
-      ? <iframe data-figure-id={id} title={title} src={`${base}plots/${id}.html`} style="width:100%;height:100%;border:0" />
-      : hasSvg
+      : hasHtml || hasSvg
       ? <>
           <div class="plot-scroll" role="region" aria-label="Plot image" tabindex="0">
-            <img src={`${base}plots/${id}.svg`} alt={`Plot: ${title}`} draggable="false" />
+            {hasHtml
+              ? <div class="frame-size"><iframe data-figure-id={id} title={title} src={`${base}plots/${id}.html`} /></div>
+              : <img src={`${base}plots/${id}.svg`} alt={`Plot: ${title}`} draggable="false" />}
           </div>
           <div class="zoom-controls" role="group" aria-label="Plot zoom">
-            <output aria-label="Zoom level">100%</output>
-            <button type="button" class="secondary outline" data-fit aria-label="Fit image" aria-disabled="true">Fit</button>
-            <input type="range" data-zoom min="50" max="500" value="100" aria-label="Zoom level" aria-orientation="vertical" aria-valuetext="100%" />
+            <output aria-label="Zoom level">0%</output>
+            <button type="button" class="secondary outline" data-fit aria-label="Fit image" aria-disabled="true">0</button>
+            <input type="range" data-zoom min="-100" max="400" value="0" aria-label="Zoom level" aria-orientation="vertical" aria-valuetext="0%" />
           </div>
         </>
       : <p>Plot .svg was not found.</p>}
@@ -112,6 +112,8 @@ const base = import.meta.env.BASE_URL;
     overflow: auto;
   }
   .plot-scroll:focus-visible { outline: 2px solid var(--pico-primary); }
+  .frame-size { position: relative; width: 100%; height: 100%; margin-inline: auto; overflow: hidden; }
+  .plot-scroll iframe { position: absolute; inset: 0 auto auto 0; transform-origin: top left; border: 0; width: 100%; height: 100%; }
   .plot-scroll img {
     display: block;
     width: calc(100cqw * var(--plot-zoom, 1));
@@ -160,31 +162,34 @@ const base = import.meta.env.BASE_URL;
   const fit = plot?.querySelector<HTMLButtonElement>('[data-fit]');
   const zoomLevel = plot?.querySelector('output');
 
-  if (plot && viewport && image && zoomSlider && fit && zoomLevel) {
-    let zoomPercent = Number(zoomSlider.defaultValue);
-
+  if (plot && viewport && (image || frame) && zoomSlider && fit && zoomLevel) {
+    let zoomPercent = 0;
     const changeZoom = (percent: number) => {
-      if (percent === zoomPercent) return;
-      const zoom = percent / 100;
-
-      // Keep the point at the center of the viewport in view as the plot scales.
-      const x = image.clientWidth > viewport.clientWidth
-        ? (viewport.scrollLeft + viewport.clientWidth / 2) / image.clientWidth
-        : .5;
-      const y = image.clientHeight > viewport.clientHeight
-        ? (viewport.scrollTop + viewport.clientHeight / 2) / image.clientHeight
-        : .5;
+      const scale = percent < 0 ? 1 + percent / 200 : 1 + percent / 100;
       zoomPercent = percent;
-      plot.style.setProperty('--plot-zoom', String(zoom));
-      plot.toggleAttribute('data-zoomed', zoom > 1);
-      viewport.scrollTo(
-        x * image.clientWidth - viewport.clientWidth / 2,
-        y * image.clientHeight - viewport.clientHeight / 2,
-      );
-      zoomLevel.value = `${percent}%`;
+      if (frame) {
+        const graph = frame.contentDocument?.querySelector<HTMLElement>('.js-plotly-plot');
+        if (graph?.offsetHeight) {
+          const width = Math.max(1100, viewport.clientWidth);
+          const height = graph.offsetHeight + 16;
+          const fitted = Math.min(viewport.clientWidth / width, viewport.clientHeight / height);
+          frame.style.width = width + 'px';
+          frame.style.height = height + 'px';
+          const zoom = fitted * scale;
+          frame.style.transform = `scale(${zoom})`;
+          frame.parentElement!.style.width = width * zoom + 'px';
+          frame.parentElement!.style.height = height * zoom + 'px';
+        }
+      } else {
+        plot.style.setProperty('--plot-zoom', String(scale));
+      }
+      plot.toggleAttribute('data-zoomed', percent > 0);
+      zoomLevel.value = (percent > 0 ? '+' : '') + percent + '%';
       zoomSlider.setAttribute('aria-valuetext', zoomLevel.value);
-      fit.setAttribute('aria-disabled', String(zoom === 1));
+      fit.setAttribute('aria-disabled', String(percent === 0));
     };
+    frame?.addEventListener('load', () => changeZoom(zoomPercent));
+    new ResizeObserver(() => changeZoom(zoomPercent)).observe(viewport);
 
     zoomSlider.addEventListener('input', () => changeZoom(zoomSlider.valueAsNumber));
     fit.addEventListener('click', () => {
@@ -194,8 +199,8 @@ const base = import.meta.env.BASE_URL;
     changeZoom(zoomSlider.valueAsNumber);
 
     let drag: { id: number; x: number; y: number } | undefined;
-    image.addEventListener('pointerdown', event => {
-      if (zoomPercent <= 100 || event.pointerType !== 'mouse' || event.button !== 0) return;
+    image?.addEventListener('pointerdown', event => {
+      if (zoomPercent <= 0 || event.pointerType !== 'mouse' || event.button !== 0) return;
       drag = {
         id: event.pointerId,
         x: event.clientX + viewport.scrollLeft,

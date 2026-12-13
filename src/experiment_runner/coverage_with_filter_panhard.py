@@ -86,18 +86,19 @@ def plot_panhard_coverage(results: dict, experiment: Experiment) -> Figure:
     from matplotlib.ticker import MaxNLocator
 
     datasets = experiment.datasets
-    fig, axes = plt.subplots(
-        3, len(datasets), sharex="col", squeeze=False,
-        figsize=(6 * len(datasets), 9), constrained_layout=True,
-    )
+    fig = plt.figure(figsize=(12, 10 * len(datasets)), constrained_layout=True)
+    grid = fig.add_gridspec(3 * len(datasets), 2)
     fig.suptitle(experiment.title)
-    for column, dataset in enumerate(datasets):
-        diversity, line, mcdc = axes[:, column]
-        diversity.set_title(dataset)
-        diversity.set_ylabel("Diversity")
-        line.set_ylabel("Line coverage (%)")
-        mcdc.set_ylabel("MC/DC coverage (%)")
-        mcdc.set_xlabel("Files remaining")
+    for index, dataset in enumerate(datasets):
+        row = 3 * index
+        diversity = fig.add_subplot(grid[row, :])
+        diversity.set(title=dataset, ylabel="Diversity")
+        panels = []
+        for offset, (metric, title) in enumerate((("line", "Line"), ("mcdc", "MC/DC")), 1):
+            for col, (tool, label, color) in enumerate(reversed(ANALYZERS)):
+                ax = fig.add_subplot(grid[row + offset, col], sharex=diversity)
+                ax.set(title=f"{label} · {title}", ylabel="Coverage (%)", xlabel="Files remaining")
+                panels.append((ax, tool, color, metric))
         payload = results[dataset]
         steps = payload["steps"]
         if not steps:
@@ -112,21 +113,14 @@ def plot_panhard_coverage(results: dict, experiment: Experiment) -> Figure:
         diversity.plot(counts, scores, marker="o", color=tool_color("panhard-measure", 0),
                        label="Panhard diversity")
         plot_residual(diversity, counts, [step["residual"] for step in steps])
-        width = 0.4
-        for axis, metric in ((line, "line"), (mcdc, "mcdc")):
-            for index, (tool, label, color) in enumerate(ANALYZERS):
-                axis.bar(
-                    [count + (0.5 - index) * width for count in counts],
-                    [step["coverage"][tool][metric] for step in steps],
-                    width=width, label=label, color=color,
-                )
-        for axis in (diversity, line, mcdc):
+        for ax, tool, color, metric in panels:
+            ax.bar(counts, [step["coverage"][tool][metric] for step in steps], color=color)
+        for axis in [diversity, *(ax for ax, *_ in panels)]:
             axis.axvline(
                 payload["stop_count"], color="black", linestyle="--", label="Filter stop"
             )
             axis.grid(axis="y", alpha=0.3)
         diversity.legend(fontsize=8)
-        line.legend(fontsize=8)
-        mcdc.set_xlim(max(counts) + 0.5, min(counts) - 0.5)
-        mcdc.xaxis.set_major_locator(MaxNLocator(nbins=8, integer=True))
+        diversity.set_xlim(max(counts) + 0.5, min(counts) - 0.5)
+        diversity.xaxis.set_major_locator(MaxNLocator(nbins=8, integer=True))
     return fig
