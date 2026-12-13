@@ -11,9 +11,14 @@ PANHARD_TYPES = frozenset({
     TIMING_TYPE, "score_for_panhard", "issues_after_filter_panhard", "coverage_with_filter_panhard",
 })
 
+PURE_RANDOM_TYPES = frozenset({
+    "score_for_pure_random", "coverage_with_filter_pure_random", "issues_after_filter_pure_random",
+})
+
 KNOWN_TYPES = frozenset(
     {
         *PANHARD_TYPES,
+        *PURE_RANDOM_TYPES,
         "score_per_measure",
         "measure_per_set",
         "score_for_fastr",
@@ -93,11 +98,13 @@ def parse_config(payload: dict) -> list[Experiment]:
             raise ConfigError("options must be an object")
         if exp_type in PANHARD_TYPES and options.get("ranking") not in ("dpi", "rni"):
             raise ConfigError(f"{exp_type} requires options.ranking of dpi or rni")
+        if exp_type in PURE_RANDOM_TYPES and type(options.get("seed", 0)) is not int:
+            raise ConfigError(f"{exp_type} requires an integer seed")
         datasets = _require_name_tuple(raw.get("datasets"), "datasets")
         tools = _require_name_tuple(raw.get("tools"), "tools", allow_empty=True)
         if len(set(datasets)) != len(datasets) or len(set(tools)) != len(tools):
             raise ConfigError(f"{exp_id}: duplicate dataset or tool")
-        if exp_type in ("score_per_measure", "measure_per_set", "score_for_fastr", "score_for_random_filter") and not tools:
+        if exp_type in ("score_per_measure", "measure_per_set", "score_for_fastr", "score_for_random_filter", "score_for_pure_random") and not tools:
             raise ConfigError(f"{exp_id}: missing tools")
         if exp_type == TIMING_TYPE and tools:
             raise ConfigError(f"{exp_type} takes datasets and no tools")

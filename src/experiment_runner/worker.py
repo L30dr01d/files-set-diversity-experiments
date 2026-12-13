@@ -3,7 +3,7 @@ from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .config import ConfigError, Experiment, TIMING_TYPE
+from .config import ConfigError, Experiment, PURE_RANDOM_TYPES, TIMING_TYPE
 from .coverage_with_filter import run_coverage_with_filter
 from .coverage_with_filter_panhard import run_coverage_with_filter_panhard
 from .measurements import Measurement
@@ -28,6 +28,10 @@ def compute_measurement(exp, dataset, columns, root, scratch):
         result = run_score_for_random_filter(subset, root, **options)[dataset]
     elif exp.type == "score_for_panhard":
         result = run_score_for_panhard(subset, root, ranking=exp.options["ranking"], **options)[dataset]
+    elif exp.type in PURE_RANDOM_TYPES:
+        from .pure_random import run_dataset
+
+        result = run_dataset(exp, dataset, root, scratch)
     elif exp.type == TIMING_TYPE:
         from .timing_panhard_vs_fast_adequate import run_timing
 

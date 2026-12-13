@@ -10,7 +10,7 @@ uv run python -m experiment_runner run 19_150_sv_panhard_filter_rni
 ```
 
 Also install dependencies for Panhard:
-  - `brew install xz bc` on macOS
+  - `brew install bash xz bc` on macOS. Put Homebrew’s bin directory first on `PATH` so Panhard can use Bash’s `readarray` builtin.
   - `sudo apt-get install xz-utils bc` on Debian/Ubuntu
 
 
@@ -26,6 +26,14 @@ Experiment types:
 - `issues_after_filter_fast` — one dataset, ten FAST++ draws at 75%, 50%, 25%, line adequacy and MC/DC adequacy. Each instrumented compiler runs once per file. Boxplots show the percentage of initial files retained, total known-issue matches and distinct IDs. The bundled matching rules come from `found_issues` and the compiler command patterns at [verilog-model revision 0f0f983](https://github.com/DepTyCheck/verilog-model/tree/0f0f983edc699b857956f5e836269e970bffc41b/found_issues).
 - `coverage_with_filter` — one dataset with ten fresh line and MC/DC measurements per budget (100%, 75%, 50%, 25%). The figure shows coverage by budget and files kept for line, MC/DC, and joint adequacy. Columns are Verilator, Icarus, and Both. The rows show line coverage, MC/DC coverage, and adequacy. The Both column contains joint-tool adequacy results.
 - `coverage_with_filter_panhard` — one column per dataset with diversity and its residual, line coverage, and MC/DC coverage. Instrumented Icarus and Verilator run on every subset in the full trace, including steps past the marked Panhard stop. Set `"tools": []` for coverage experiments to use the built-in tools.
+
+The pure random baseline uses seed 0 and sorted filenames to reproduce the same subsets in all three experiments. Each experiment measures the full set and every removal through two files.
+
+- `score_for_pure_random` plots PanHard, Levassor, Poisson and NCD1 diversity.
+- `coverage_with_filter_pure_random` plots line and MC/DC coverage for Verilator and Icarus at each remaining file count.
+- `issues_after_filter_pure_random` plots total matches and distinct diagnostic IDs against the percentage of files remaining.
+
+For the standalone tool, run `uv run pure-random-filter --seed 0 datasets/001_random_sv_50`. Add `--dont-stop` to print the final two paths.
 
 All three Panhard-filter families (score, coverage and issues) require `"options": {"ranking": "dpi"}` or `"options": {"ranking": "rni"}`.
 

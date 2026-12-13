@@ -147,18 +147,20 @@ def build_figure(exp, cells):
                             values = [sum(d[category][metric] for d in group) for group in draws
                                       if all(category in d for d in group)]
                         panel.append(_coverage_box(values, category, label, color))
-        elif exp.type.startswith("issues_after_filter_panhard"):
+        elif exp.type in ("issues_after_filter_panhard", "issues_after_filter_pure_random"):
             steps = data.get("steps") or []
             missing += int(payload is not None and not steps)
             x = [100 * step["remaining_count"] / steps[0]["remaining_count"] for step in steps]
-            stop = data.get("stop_count")
-            stop_pct = 100 * stop / steps[0]["remaining_count"] if steps and stop is not None else None
-            scores = [step["score"] for step in steps]
-            key = (f"{dataset} · Panhard diversity", "Diversity", 1)
-            panels[key].append(go.Scatter(x=x, y=scores, name="Panhard", line_color=colors[PANHARD]))
-            peak = _add_residual(panels[key], x, [step["residual"] for step in steps], scores)
-            peaks[key] = peak
-            stops[key] = stop_pct
+            peak = stop_pct = None
+            if exp.type == "issues_after_filter_panhard":
+                stop = data.get("stop_count")
+                stop_pct = 100 * stop / steps[0]["remaining_count"] if steps and stop is not None else None
+                scores = [step["score"] for step in steps]
+                key = (f"{dataset} · Panhard diversity", "Diversity", 1)
+                panels[key].append(go.Scatter(x=x, y=scores, name="Panhard", line_color=colors[PANHARD]))
+                peak = _add_residual(panels[key], x, [step["residual"] for step in steps], scores)
+                peaks[key] = peak
+                stops[key] = stop_pct
             for metric, title in ISSUE_METRICS:
                 for tool, label, color in ISSUE_COLUMNS:
                     issue_tools = _issue_tools(tool)
@@ -185,25 +187,27 @@ def build_figure(exp, cells):
             steps = data.get("steps") or []
             missing += int(payload is not None and not steps)
             x = [s["remaining_count"] for s in steps]
-            key = (f"{dataset} · Panhard diversity", "Panhard diversity", 1)
-            panels[key].append(
-                go.Scatter(
-                    x=x,
-                    y=[s["score"] for s in steps],
-                    name="Panhard",
-                    line_color=colors[PANHARD],
+            if exp.type == "coverage_with_filter_panhard":
+                key = (f"{dataset} · Panhard diversity", "Panhard diversity", 1)
+                panels[key].append(
+                    go.Scatter(
+                        x=x,
+                        y=[s["score"] for s in steps],
+                        name="Panhard",
+                        line_color=colors[PANHARD],
+                    )
                 )
-            )
-            stops[key] = data.get("stop_count")
-            peak = peaks[key] = _add_residual(panels[key], x, [s["residual"] for s in steps],
-                                       [s["score"] for s in steps])
+                stops[key] = data.get("stop_count")
+                peak = peaks[key] = _add_residual(panels[key], x, [s["residual"] for s in steps],
+                                           [s["score"] for s in steps])
             for metric in ("line", "mcdc"):
                 for analyzer, label, color in PLOT_ROWS:
                     if analyzer != "both":
                         title = "Line" if metric == "line" else "MC/DC"
                         key = (f"{dataset} · {label} · {title}", "Coverage (%)", 100)
-                        stops[key] = data.get("stop_count")
-                        peaks[key] = peak
+                        if exp.type == "coverage_with_filter_panhard":
+                            stops[key] = data.get("stop_count")
+                            peaks[key] = peak
                         panels[key].append(
                             go.Bar(
                                 x=x,
@@ -278,7 +282,7 @@ def build_figure(exp, cells):
                         if tool == PANHARD:
                             peaks[key] = _add_residual(panel, x, [m["residual"] for m in measures],
                                                        [m["value"] for m in measures])
-                if not random:
+                if exp.type == "score_for_panhard":
                     stops[key] = data["stop_count"]
             for tool, counts in groups.items():
                 xs, ys = [], []
@@ -306,7 +310,11 @@ def _layout(exp, panels, stops, peaks, decreases, missing, partial):
         block = [[{}, {}, {}], [{}, {}, {}], [None, {}, {}]]
     elif exp.type.startswith("issues_after_filter_panhard"):
         block = [[{"colspan": 3}, None, None], [{}, {}, {}], [{}, {}, {}]]
-    elif exp.type.startswith("coverage_with_filter_panhard"):
+    elif exp.type == "issues_after_filter_pure_random":
+        block = [[{}, {}, {}], [{}, {}, {}]]
+    elif exp.type == "coverage_with_filter_pure_random":
+        block = [[{}, {}], [{}, {}]]
+    elif exp.type == "coverage_with_filter_panhard":
         block = [[{"colspan": 2}, None], [{}, {}], [{}, {}]]
     else:
         block = [[{}]]
@@ -347,9 +355,9 @@ def _layout(exp, panels, stops, peaks, decreases, missing, partial):
             xlabel = "Budget (% of original suite)"
         elif exp.type == "score_for_random_filter":
             xlabel = "Remaining files (% · count · sample size)"
-        elif exp.type.startswith(("score_for_panhard", "coverage_with_filter_panhard", "issues_after_filter_panhard")):
+        elif exp.type.endswith("_pure_random") or exp.type.startswith(("score_for_panhard", "coverage_with_filter_panhard", "issues_after_filter_panhard")):
             xlabel = "Remaining file count"
-            if exp.type == "issues_after_filter_panhard":
+            if exp.type.startswith("issues_after_filter_"):
                 xlabel = "Remaining files (% of initial set)"
                 fig.update_xaxes(ticksuffix="%", row=row, col=col)
             fig.update_xaxes(autorange="reversed", row=row, col=col)
