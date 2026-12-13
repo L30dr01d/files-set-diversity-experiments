@@ -38,9 +38,13 @@ def test_timing_phases(tmp_path, monkeypatch, failure):
     def clock():
         events.append("clock")
         return next(ticks)
-    data = timing.run_timing(EXP, "suite", tmp_path, tmp_path, clock=clock)
+    panhard = timing.run_timing(EXP, "suite", tmp_path, tmp_path, "panhard", clock=clock)
+    assert events == ["clock", "rni", "clock"]
+    fast = timing.run_timing(EXP, "suite", tmp_path, tmp_path, "fast", clock=clock)
+    data = {**panhard, **fast}
     from experiment_runner.results import validate_payload
-    validate_payload(EXP, "coverage", data)
+    validate_payload(EXP, "panhard", panhard)
+    validate_payload(EXP, "fast", fast)
     if failure:
         assert data == dict(panhard_seconds=3, preparation_seconds=None, filter_seconds=None)
         return
@@ -50,7 +54,7 @@ def test_timing_phases(tmp_path, monkeypatch, failure):
 
 def test_grouped_timing_bars():
     data = dict(panhard_seconds=3, preparation_seconds=5, filter_seconds=2)
-    fig = build_figure(EXP, {("missing", "coverage"): None, ("suite", "coverage"): data})
+    fig = build_figure(EXP, {("missing", "fast"): None, ("suite", "fast"): data, ("suite", "panhard"): data})
     panhard, preparation, selection = fig.data
     assert panhard.x == ("suite", "missing")
     assert [t.y for t in fig.data] == [(3, None), (5, None), (2, None)]
@@ -61,24 +65,51 @@ def test_grouped_timing_bars():
 def test_configured_worker_and_checkpoint(tmp_path, monkeypatch):
     from pathlib import Path
 
-    from experiment_runner.config import execution_plan, load_config
+    from experiment_runner.config import load_config
+    from experiment_runner.measurements import measurements
     from experiment_runner.results import collect_cells
     from experiment_runner.worker import run_worker
 
     root = Path(__file__).resolve().parents[1]
-    exp = execution_plan(next(e for e in load_config(root) if e.type == KIND))
+    exp = next(e for e in load_config(root) if e.type == KIND)
     datasets = ("001_random_sv_50", "018_duplicates_001_sv_100", "009_random_sv_150")
     assert exp.datasets == datasets
     calls = []
 
-    def measure(experiment, dataset, root, scratch):
-        calls.append((dataset, experiment.options["ranking"]))
+    def measure(experiment, dataset, root, scratch, tool):
+        calls.append((dataset, tool))
         return dict(panhard_seconds=None, preparation_seconds=1, filter_seconds=0.1)
 
     monkeypatch.setattr("experiment_runner.timing_panhard_vs_fast_adequate.run_timing", measure)
-    for index in range(len(exp.clusters)):
-        run_worker(exp, index, root, tmp_path)
-    assert calls == [(dataset, "rni") for dataset in datasets]
+    for job in reversed(measurements(exp)):
+        run_worker(exp, job, root, tmp_path)
+    assert calls == list(reversed([(d, t) for d in datasets for t in ("panhard", "fast")]))
     fig = build_figure(exp, collect_cells(exp, tmp_path))
     assert fig.data[0].y == (None,) * 3
     assert fig.data[-1].text == ("1.1 s",) * 3
+
+
+def test_fast_job_with_one_file_previews_only_fast(tmp_path, monkeypatch):
+    from experiment_runner import timing_panhard_vs_fast_adequate as timing
+
+    directory = tmp_path / "datasets" / "suite"
+    directory.mkdir(parents=True)
+    (directory / "a.sv").touch()
+    monkeypatch.setattr(timing, "_time_fast", lambda *args: (5, 2))
+    data = timing.run_timing(EXP, "suite", tmp_path, tmp_path, "fast")
+    figure = build_figure(EXP, {("suite", "fast"): data})
+    assert figure.layout.title.text == "Timing"
+    assert [trace.y for trace in figure.data] == [(5,), (2,)]
+
+
+def test_historical_timing_checkpoint(tmp_path):
+    import json
+    from experiment_runner.results import collect_cells
+
+    path = tmp_path / EXP.id / "0-0.json"
+    path.parent.mkdir()
+    data = dict(panhard_seconds=2, preparation_seconds=3, filter_seconds=1)
+    path.write_text(json.dumps(dict(experiment=EXP.id, cluster=0, dataset="suite",
+                                    column="coverage", payload=data)))
+    fig = build_figure(EXP, collect_cells(EXP, tmp_path))
+    assert [trace.y for trace in fig.data] == [(2, None), (3, None), (1, None)]

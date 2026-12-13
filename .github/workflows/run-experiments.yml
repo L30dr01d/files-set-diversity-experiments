@@ -1,0 +1,84 @@
+name: Run experiment group
+
+on:
+  workflow_call:
+    inputs:
+      experiment_ids:
+        required: true
+        type: string
+    outputs:
+      planned:
+        value: ${{ jobs.matrix.outputs.planned }}
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  matrix:
+    name: Generate matrix
+    runs-on: ubuntu-latest
+    outputs:
+      planned: ${{ steps.generate.outputs.planned }}
+      matrix: ${{ steps.generate.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.14"
+      - uses: astral-sh/setup-uv@v10.3.2
+      - run: uv sync
+      - id: generate
+        env:
+          EXPERIMENT_IDS: ${{ inputs.experiment_ids }}
+        run: |
+          matrix=$(uv run python -m experiment_runner matrix --ids "$EXPERIMENT_IDS")
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "planned=true" >> "$GITHUB_OUTPUT"
+
+  experiment:
+    name: ${{ matrix.id }}
+    needs: matrix
+    if: needs.matrix.outputs.matrix != '{"include":[]}'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.matrix.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.14"
+      - uses: astral-sh/setup-uv@v10.3.2
+      - run: sudo apt-get update && sudo apt-get install -y bc
+      - if: startsWith(matrix.type, 'coverage_') || startsWith(matrix.type, 'issues_after_filter_') || matrix.timing_tool == 'fast'
+        run: sudo apt-get install -y clang llvm autoconf autotools-dev bison flex libfl-dev gperf make gcc g++ cmake python3 help2man libelf-dev jq
+      - run: uv sync --extra fastr
+      - run: |
+          if [[ "$EXPERIMENT_TYPE" == coverage_with_filter* ]]; then
+            (
+              while true; do
+                echo "Resource usage (free -m, df -h)"
+                free -m
+                df -h
+                sleep 60 >/dev/null 2>&1
+              done
+            ) &
+            diagnostics_pid=$!
+            trap 'kill "$diagnostics_pid" 2>/dev/null || true; wait "$diagnostics_pid" 2>/dev/null || true' EXIT
+          fi
+          uv run python -m experiment_runner worker "$EXPERIMENT_ID" --results-dir results
+        env:
+          EXPERIMENT_ID: ${{ matrix.id }}
+          EXPERIMENT_TYPE: ${{ matrix.type }}
+      - uses: actions/upload-artifact@v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: cells-${{ matrix.id }}
+          path: |
+            results/**/*.json
+            results/${{ matrix.id }}.html
+          if-no-files-found: warn

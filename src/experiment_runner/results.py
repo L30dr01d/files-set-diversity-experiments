@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from .config import Experiment, TIMING_TYPE
+from .measurements import Measurement, measurements
 
 
 def subset_digest(paths):
@@ -17,19 +18,17 @@ def subset_digest(paths):
 def write_cell(
     directory: Path,
     experiment: Experiment,
-    index: int,
+    job: Measurement,
     dataset: str,
     column: str,
     payload: dict | None,
 ) -> None:
-    cluster = experiment.clusters[index]
-    position = cluster.datasets.index(dataset) * len(cluster.tools or ("coverage",))
-    position += (cluster.tools or ("coverage",)).index(column)
-    target = directory / experiment.id / f"{index}-{position}.json"
+    position = job.datasets.index(dataset) * len(job.columns) + job.columns.index(column)
+    target = directory / experiment.id / f"{job.id}.{position}.json"
     target.parent.mkdir(parents=True, exist_ok=True)
     record = dict(
         experiment=experiment.id,
-        cluster=index,
+        measurement=job.id,
         dataset=dataset,
         column=column,
         payload=payload,
@@ -57,12 +56,12 @@ def validate_payload(experiment, column, data):
         from .score_for_fastr import BUDGET_PCTS
 
         for budget in BUDGET_PCTS:
-            for scorer in experiment.scorers:
+            for scorer in experiment.tools:
                 score(data[str(budget)]["measures"][scorer])
     elif kind == TIMING_TYPE:
-        if (data["preparation_seconds"] is None) != (data["filter_seconds"] is None):
+        if column == "fast" and (data["preparation_seconds"] is None) != (data["filter_seconds"] is None):
             raise ValueError("incomplete FAST timing")
-        for field in ("panhard_seconds", "preparation_seconds", "filter_seconds"):
+        for field in (("panhard_seconds",) if column == "panhard" else ("preparation_seconds", "filter_seconds")):
             value = data[field]
             if value is None:
                 continue
@@ -130,28 +129,31 @@ def validate_payload(experiment, column, data):
 
 def collect_cells(experiment: Experiment, directory: Path) -> dict:
     expected = {
-        cell: i
-        for i, cluster in enumerate(experiment.clusters)
-        for cell in cluster.cells()
+        cell: job.id
+        for job in measurements(experiment)
+        for cell in job.cells()
     }
     found = {}
     for path in directory.glob(f"**/{experiment.id}/*.json"):
         record = json.loads(path.read_text())
-        key = (record["dataset"], record["column"])
-        if (
-            record["experiment"] != experiment.id
-            or key not in expected
-            or record["cluster"] != expected[key]
-        ):
-            raise ValueError(f"unexpected result coordinates in {path}")
-        value = record["payload"]
-        if value is not None and not isinstance(value, dict):
-            raise ValueError(f"invalid result in {path}")
-        try:
-            validate_payload(experiment, key[1], value)
-        except (KeyError, TypeError, AttributeError, ValueError) as exc:
-            raise ValueError(f"invalid payload in {path}: {exc}") from exc
-        if key in found and value != found[key]:
-            raise ValueError(f"conflicting result for {key} in {path}")
-        found[key] = value
+        if record["experiment"] != experiment.id:
+            raise ValueError(f"unexpected experiment in {path}")
+        dataset, column, value = record["dataset"], record["column"], record["payload"]
+        legacy = "measurement" not in record and "cluster" in record
+        columns = (column,)
+        if legacy and experiment.type == TIMING_TYPE and column == "coverage":
+            columns = ("panhard", "fast")
+        for result_column in columns:
+            key = dataset, result_column
+            if key not in expected or (not legacy and record.get("measurement") != expected[key]):
+                raise ValueError(f"unexpected result coordinates in {path}")
+            if value is not None and not isinstance(value, dict):
+                raise ValueError(f"invalid result in {path}")
+            try:
+                validate_payload(experiment, result_column, value)
+            except (KeyError, TypeError, AttributeError, ValueError) as exc:
+                raise ValueError(f"invalid payload in {path}: {exc}") from exc
+            if key in found and value != found[key]:
+                raise ValueError(f"conflicting result for {key} in {path}")
+            found[key] = value
     return {key: found.get(key) for key in expected}

@@ -9,7 +9,7 @@ def test_counts_every_known_match():
 
 def test_worker_draws_and_figure(tmp_path, monkeypatch):
     from experiment_runner import issues_after_filter_fast as module
-    from experiment_runner.config import Experiment, execution_plan
+    from experiment_runner.config import Experiment
     from experiment_runner.plotly_figures import build_figure
     from experiment_runner.results import validate_payload
 
@@ -43,7 +43,7 @@ def test_worker_draws_and_figure(tmp_path, monkeypatch):
 
     monkeypatch.setattr("experiment_runner.coverage_with_filter.call_timed",
                         lambda fn, args, **kwargs: fn(*args))
-    exp = execution_plan(Experiment("test", "issues_after_filter_fast", "Test", ("sv",), ()))
+    exp = Experiment("test", "issues_after_filter_fast", "Test", ("sv",), ())
     data = module.run_issues_after_filter_fast(exp, tmp_path, output_dir=tmp_path / "out",
                                                run_file=collect, reduce_fn=reduce, adequate_fn=adequate)
     assert len(calls) == len(set(calls)) == 4

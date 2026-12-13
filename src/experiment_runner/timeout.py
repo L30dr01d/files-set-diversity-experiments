@@ -183,7 +183,14 @@ def _call_timed(
             if raise_errors:
                 raise RuntimeError("worker exited without returning a result")
             return None, peak_mib
-        status, payload = parent_conn.recv()
+        try:
+            status, payload = parent_conn.recv()
+        except EOFError as exc:
+            # The pipe can signal EOF before the killed worker's exit code is visible.
+            if raise_errors:
+                raise RuntimeError("worker exited without returning a result") from exc
+            print("warning: worker exited without returning a result", file=sys.stderr)
+            return None, peak_mib
         if status == "ok":
             return payload, peak_mib
         if raise_errors:

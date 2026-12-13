@@ -257,7 +257,7 @@ def test_score_timeout_is_null(tmp_path: Path) -> None:
     assert result["ds_one"]["FAST++"][100]["measures"]["hang-measure"]["value"] is None
 
 
-def test_cluster_keeps_one_algorithm_and_all_budgets(tmp_path):
+def test_selected_algorithm_keeps_all_budgets(tmp_path):
     _write_dataset(tmp_path, "ds", n=4)
     result = run_score_for_fastr(
         _experiment("ds"), tmp_path, output_dir=tmp_path / "scratch",

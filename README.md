@@ -34,22 +34,21 @@ Coverage experiments require matching MC/DC-capable Clang and LLVM tools plus `j
 The measure plots use consistent colors for Panhard (blue), Levassor (orange), Poisson (green), and NCD1 (red). Coverage plots use Icarus `C0` and Verilator `C1`. The shared-suite column in `coverage_with_filter` uses purple.
 Spawned workers are capped at 4 GiB so a runaway score cannot take down the GitHub runner.
 
-Every experiment produces an interactive Plotly figure. **Fit to data** adjusts each Y-axis to its observations. **Fit to scale** shows 0–100% on coverage and files-kept panels and 0–1 on normalized score panels. Each job artifact includes a self-contained HTML preview of its assigned measurements. Open `<job-id>.html` offline to inspect the job, including any gaps for failed measurements. The accompanying JSON records use the same record fields: `experiment`, `cluster`, `dataset`, `column`, and `payload`. The payload holds the measurements specific to that experiment type. The gallery aggregates only the JSON records to build the full experiment figure.
+Every experiment produces an interactive Plotly figure. **Fit to data** adjusts each Y-axis to its observations. **Fit to scale** shows 0–100% on coverage and files-kept panels and 0–1 on normalized score panels. Each job artifact includes a self-contained HTML preview of its assigned measurements. Open `<job-id>.html` offline to inspect the job, including any gaps for failed measurements. The accompanying JSON records use the same record fields: `experiment`, `measurement`, `dataset`, `column`, and `payload`. The payload holds the measurements specific to that experiment type. The gallery aggregates only the JSON records to build the full experiment figure.
 
-## Clustered experiments
+## Distributing experiments
 
-Run `uv run python -m experiment_runner editor` from the repository root. Select an experiment, choose a job, check datasets and tools, then **Apply assignment**. Download the validated JSON and replace `experiments.json` when ready. Each rectangle creates one Actions job. Unassigned combinations are omitted. The editor counts all enabled jobs, including legacy entries, against the 256-job matrix limit.
+Assign each full experiment ID to one group in `.github/workflows/experiments.yml`. Each group calls `run-experiments.yml` with its own JSON list. SpreadEm checks each expanded matrix against the 256-job limit. To add a group, add another call and include its job and planning output in the gallery dependencies and condition. Disabled experiments stay in the lists and generate zero CI jobs.
 
-The first clustered figure, `16_deptycheck`, plots 60 measurements together across its configured jobs. CI uploads completed cells before aggregation. A missing worker artifact leaves its planned cells empty. Each figure has its own **Fit to data** and **Fit to scale** controls. Keep the generated HTML and its sibling `plotly.min.js` together.
+Ordinary score jobs run one dataset and scoring tool. Filter-score jobs run one dataset with all scorers, budgets or filtering steps. Timing runs Panhard and FAST independently per dataset. Coverage and issue experiments run as whole experiments. The gallery collects all completed artifacts and shows gaps for missing measurements.
 
 ```bash
-uv run python -m experiment_runner run 16_deptycheck
-# Or exercise a single cluster and inspect the partial figure:
-uv run python -m experiment_runner worker 16_deptycheck--1 --results-dir results
+uv run python -m experiment_runner matrix --ids '["00_algo_similar_vs_diverse"]'
+uv run python -m experiment_runner worker 00_algo_similar_vs_diverse.1 --results-dir results
 uv run python -m experiment_runner aggregate --results-dir results --output-dir output
 ```
 
-Use a fresh results directory for each plan/run. For clustered FASTR experiments, columns select algorithms and the experiment-level scorers apply to every budget. Coverage uses a single column. Random-filter configurations can set `filter_tool` to keep the same selection rule across clusters.
+Use a fresh results directory for each run. Keep generated gallery HTML and its sibling `plotly.min.js` together.
 
 ## Experiment gallery
 

@@ -7,30 +7,40 @@ from collections.abc import Sequence
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from experiment_runner.config import ConfigError, Experiment, execution_plan, load_config
+from experiment_runner.config import ConfigError, Experiment, TIMING_TYPE, load_config
 from experiment_runner.plotly_figures import render, render_job_preview
+from experiment_runner.measurements import measurements
 from experiment_runner.worker import run_worker
 
 
-def matrix_payload(experiments: Sequence[Experiment]) -> dict:
+def matrix_payload(experiments: Sequence[Experiment], ids=None) -> dict:
     from spreadem import build_matrix
 
+    by_id = {exp.id: exp for exp in experiments}
+    if ids is None:
+        ids = list(by_id)
+    if not isinstance(ids, list) or not all(isinstance(item, str) for item in ids):
+        raise ConfigError("expected a list of experiment IDs")
+    if len(set(ids)) != len(ids):
+        raise ConfigError("duplicate experiment ID")
     rows = []
-    for exp in experiments:
-        if exp.disable_reason is not None:
-            continue
-        if not exp.clusters:
-            rows.append({"id": exp.id, "type": exp.type})
-        for index in range(len(exp.clusters)):
-            rows.append({"id": f"{exp.id}--{index + 1}", "type": exp.type,
-                         "experiment_id": exp.id, "cluster_index": index})
+    for exp_id in ids:
+        if exp_id not in by_id:
+            raise ConfigError(f"unknown experiment: {exp_id}")
+        exp = by_id[exp_id]
+        if exp.disable_reason is None:
+            for job in measurements(exp):
+                row = dict(id=job.id, experiment_id=exp.id, type=exp.type)
+                if exp.type == TIMING_TYPE:
+                    row["timing_tool"] = job.columns[0]
+                rows.append(row)
     return build_matrix(rows)
 
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="experiment_runner")
     sub = parser.add_subparsers(dest="command")
-    sub.add_parser("matrix")
+    sub.add_parser("matrix").add_argument("--ids", metavar="JSON")
     run = sub.add_parser("run")
     run.add_argument("experiment_id")
     worker = sub.add_parser("worker")
@@ -39,7 +49,6 @@ def _parser() -> argparse.ArgumentParser:
     aggregate = sub.add_parser("aggregate")
     aggregate.add_argument("--results-dir", type=Path, required=True)
     aggregate.add_argument("--output-dir", type=Path, required=True)
-    sub.add_parser("editor")
     return parser
 
 
@@ -47,38 +56,37 @@ def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
     root = root or Path.cwd()
     args = _parser().parse_args(argv)
     try:
-        if args.command == "editor":
-            from .editor import serve
-            serve(root)
-            return 0
         experiments = load_config(root)
         if args.command == "worker":
-            rows = matrix_payload(experiments)["include"]
-            row = next((r for r in rows if r["id"] == args.job_id), None)
-            if row is None:
-                raise ConfigError(f"unknown cluster: {args.job_id}")
-            exp = next(e for e in experiments if e.id == row.get("experiment_id", row["id"]))
-            plan = execution_plan(exp)
-            index = row.get("cluster_index", 0)
-            run_worker(plan, index, root, args.results_dir)
-            render_job_preview(plan, index, args.results_dir, args.job_id)
-            return 0
+            exp_id = args.job_id.partition(".")[0]
+            exp = next((e for e in experiments if e.id == exp_id and not e.disable_reason), None)
+            if exp is not None:
+                for job in measurements(exp):
+                    if job.id == args.job_id:
+                        run_worker(exp, job, root, args.results_dir)
+                        render_job_preview(exp, job, args.results_dir)
+                        return 0
+            raise ConfigError(f"unknown measurement: {args.job_id}")
         if args.command == "aggregate":
             for exp in experiments:
                 if exp.disable_reason is None:
-                    render(execution_plan(exp), args.results_dir, args.output_dir)
+                    render(exp, args.results_dir, args.output_dir)
             return 0
         if args.command == "matrix":
-            print(json.dumps(matrix_payload(experiments), separators=(",", ":")))
+            ids = None
+            if args.ids is not None:
+                ids = json.loads(args.ids)
+                if not isinstance(ids, list):
+                    raise ConfigError("--ids requires a JSON list of experiment IDs")
+            print(json.dumps(matrix_payload(experiments, ids), separators=(",", ":")))
             return 0
         match = next((exp for exp in experiments if exp.id == args.experiment_id), None)
         if match is None:
             raise ConfigError(f"unknown id: {args.experiment_id}")
-        plan = execution_plan(match)
         with TemporaryDirectory() as tmp:
-            for index in range(len(plan.clusters)):
-                run_worker(plan, index, root, Path(tmp))
-            render(plan, Path(tmp), root / "output")
+            for job in measurements(match):
+                run_worker(match, job, root, Path(tmp))
+            render(match, Path(tmp), root / "output")
         return 0
     except Exception as exc:  # noqa: BLE001
         print(f"error: {exc}", file=sys.stderr)

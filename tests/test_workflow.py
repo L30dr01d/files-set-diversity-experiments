@@ -4,6 +4,10 @@ ROOT = Path(__file__).resolve().parents[1]
 TEXT = (ROOT / ".github" / "workflows" / "experiments.yml").read_text(encoding="utf-8")
 
 
+CALLER = TEXT
+TEXT += (ROOT / ".github/workflows/run-experiments.yml").read_text()
+
+
 def test_workflow_uses_matrix_output_and_uploads_json_cells():
     assert "python -m experiment_runner matrix" in TEXT
     assert 'python -m experiment_runner worker "$EXPERIMENT_ID"' in TEXT
@@ -41,9 +45,10 @@ def test_workflow_uses_verified_latest_stable_action_releases():
 
 def test_workflow_builds_gallery_after_matrix_success():
     site = TEXT.split("\n  site:\n")[1].split("\n  deploy:\n")[0]
-    assert "needs: [matrix, experiment]" in site
+    assert "needs: [group-a, group-b, group-c]" in site
     job_if = next(line.strip() for line in site.splitlines() if line.strip().startswith("if:"))
-    assert job_if == "if: ${{ !cancelled() && needs.matrix.result == 'success' }}"
+    assert "!cancelled()" in job_if
+    assert all(f"needs.group-{x}.outputs.planned == 'true'" in job_if for x in "abc")
     assert "--output-dir site/public/plots" in site
     assert "run-id:" not in site
     assert "github-token:" not in site
@@ -79,9 +84,9 @@ def test_empty_matrix_skips_experiments_but_allows_gallery():
     site = TEXT.split("\n  site:\n")[1].split("\n  deploy:\n")[0]
     assert "if: needs.matrix.outputs.matrix != '{\"include\":[]}'" in experiment
     assert "!cancelled()" in site
-    assert "needs.matrix.result == 'success'" in site
+    assert "outputs.planned" in site
     assert "needs.experiment.result == 'success'" not in site
-    assert "if: needs.experiment.result != 'skipped'" in site
+    assert "if: needs.experiment.result" not in site
     assert "pattern: cells-*" in site
     assert "experiment_runner aggregate" in site
 
@@ -102,3 +107,13 @@ def test_coverage_experiment_installs_clang():
     assert "\n      - " not in step.split(install, 1)[0]
     assert "vvp" not in step
     assert "--enable-dev-gcov" not in TEXT
+
+
+def test_all_configured_ids_assigned_exactly_once():
+    import json
+    import re
+    lists = re.findall(r"experiment_ids: \|\s*(\[.*?\])", CALLER, re.S)
+    assert len(lists) == 3
+    ids = [item for group in lists for item in json.loads(group)]
+    configured = json.loads((ROOT / "experiments.json").read_text())["experiments"]
+    assert sorted(ids) == sorted(e["id"] for e in configured)
