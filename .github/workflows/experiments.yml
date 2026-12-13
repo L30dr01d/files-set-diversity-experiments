@@ -102,6 +102,8 @@ jobs:
         with:
           python-version: "3.14"
       - uses: astral-sh/setup-uv@v10.3.2
+      - name: Locate Chrome for Plotly SVG export
+        run: echo "BROWSER_PATH=$(command -v google-chrome || exit 1)" >> "$GITHUB_ENV" && google-chrome --version
       - run: uv run python -m experiment_runner aggregate --results-dir results --output-dir site/public/plots
       - uses: actions/setup-node@v7.1.0
         with:

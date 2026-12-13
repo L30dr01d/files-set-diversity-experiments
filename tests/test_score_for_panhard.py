@@ -163,9 +163,9 @@ def test_plot_colors_and_stop_line():
     by_label = {line.get_label(): line for line in ax.lines}
     assert by_label["panhard-measure"].get_color() == tool_color("panhard-measure", 0)
     assert by_label["levassor-measure"].get_color() == tool_color("levassor-measure", 1)
-    vertices = ax.collections[0].get_paths()[0].vertices
-    assert {y for x, y in vertices if x == 0} == {0.375, 0.625}
-    stop = by_label["panhard stop"]
+    assert list(by_label["Residual"].get_ydata()) == [0.125, 0.125]
+    assert list(by_label["Maximum residual"].get_xdata()) == [0, 0]
+    stop = by_label["Filter stop"]
     assert list(stop.get_xdata()) == [1, 1]
     assert ax.get_xlabel() == "files count"
     assert [tick.get_text() for tick in ax.get_xticklabels()] == ["", ""]

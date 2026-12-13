@@ -21,8 +21,8 @@ ANALYZER_CLEANUP_SECONDS = 5
 RunFile = Callable[[str, Path, Path], Path]
 RunSet = Callable[[str, Sequence[Path], Path, float], dict[str, float]]
 ANALYZERS = (
-    ("iverilog", "Icarus", "C0"),
-    ("verilator", "Verilator", "C1"),
+    ("iverilog", "Icarus", "#1f77b4"),
+    ("verilator", "Verilator", "#ff7f0e"),
 )
 
 

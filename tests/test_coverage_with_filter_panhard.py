@@ -74,7 +74,6 @@ def test_profiles_each_exact_subset_for_both_analyzers(tmp_path, monkeypatch):
 
 def test_two_file_dataset_shows_diversity_and_residual():
     import matplotlib.pyplot as plt
-    from matplotlib.container import ErrorbarContainer
 
     from experiment_runner.coverage_with_filter_panhard import plot_panhard_coverage
 
@@ -92,12 +91,10 @@ def test_two_file_dataset_shows_diversity_and_residual():
     try:
         assert 75 <= fig.axes[1].get_ylim()[1] < 100
         assert 50 <= fig.axes[2].get_ylim()[1] < fig.axes[1].get_ylim()[1]
-        errorbar, = (
-            item for item in fig.axes[0].containers if isinstance(item, ErrorbarContainer)
-        )
-        marker, _, (interval,) = errorbar.lines
-        assert marker.get_marker() == "o"
-        assert list(marker.get_ydata()) == [3.0]
-        assert interval.get_segments()[0].tolist() == [[2, 2.5], [2, 3.5]]
+        lines = {line.get_label(): line for line in fig.axes[0].lines}
+        assert list(lines["Residual"].get_ydata()) == [-0.5]
+        assert lines["Residual"].get_linestyle() == ":"
+        for label in ("Maximum residual", "Filter stop"):
+            assert list(lines[label].get_xdata()) == [2, 2]
     finally:
         plt.close(fig)

@@ -11,6 +11,7 @@ from experiment_runner.instrumented_analyzers import (
     default_run_set,
     ensure_analyzers,
 )
+from experiment_runner.plotting import plot_residual, tool_color
 from experiment_runner.paths import dataset_dir
 from experiment_runner.score_for_fastr import list_basenames
 from experiment_runner.score_for_panhard import FilterFn, timed_panhard_filter
@@ -99,7 +100,7 @@ def plot_panhard_coverage(results: dict, experiment: Experiment) -> Figure:
         mcdc.set_xlabel("Files remaining")
         payload = results[dataset]
         steps = payload["steps"]
-        if steps is None:
+        if not steps:
             diversity.text(
                 0.5, 0.5, "Panhard filter timeout or failure",
                 ha="center", va="center", transform=diversity.transAxes,
@@ -108,21 +109,9 @@ def plot_panhard_coverage(results: dict, experiment: Experiment) -> Figure:
 
         counts = [step["remaining_count"] for step in steps]
         scores = [step["score"] for step in steps]
-        residuals = [abs(step["residual"]) for step in steps]
-        if len(counts) == 1:
-            diversity.errorbar(
-                counts, scores, yerr=residuals, fmt="o", capsize=4,
-                label="Panhard diversity ± residual", zorder=3,
-            )
-        else:
-            diversity.plot(counts, scores, label="Panhard diversity")
-            diversity.fill_between(
-                counts,
-                [score - residual for score, residual in zip(scores, residuals)],
-                [score + residual for score, residual in zip(scores, residuals)],
-                alpha=0.2,
-                label="Residual",
-            )
+        diversity.plot(counts, scores, marker="o", color=tool_color("panhard-measure", 0),
+                       label="Panhard diversity")
+        plot_residual(diversity, counts, [step["residual"] for step in steps])
         width = 0.4
         for axis, metric in ((line, "line"), (mcdc, "mcdc")):
             for index, (tool, label, color) in enumerate(ANALYZERS):
@@ -133,7 +122,7 @@ def plot_panhard_coverage(results: dict, experiment: Experiment) -> Figure:
                 )
         for axis in (diversity, line, mcdc):
             axis.axvline(
-                payload["stop_count"], color="black", linestyle="--", label="Panhard stop"
+                payload["stop_count"], color="black", linestyle="--", label="Filter stop"
             )
             axis.grid(axis="y", alpha=0.3)
         diversity.legend(fontsize=8)

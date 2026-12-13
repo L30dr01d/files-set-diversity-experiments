@@ -237,10 +237,7 @@ def test_plot_panels_use_title_folder_names_and_unit_ylim(tmp_path: Path) -> Non
                 "ds_one",
                 "ds_two",
             ]
-            assert ax.collections[0].get_offsets().tolist() == [
-                [0.0, expected[0]],
-                [1.0, expected[1]],
-            ]
+            assert [bar.get_height() for bar in ax.patches] == expected
             assert [text.get_text() for text in ax.texts] == [
                 f"{value:.6f}" for value in expected
             ]
@@ -295,7 +292,7 @@ def test_plot_annotates_null_and_skips_timed_out_point() -> None:
     fig = plot_scores(results, experiment)
     try:
         ax = fig.axes[0]
-        assert ax.collections[0].get_offsets().tolist() == [[0.0, 0.25]]
+        assert [bar.get_height() for bar in ax.patches] == [0.25]
         assert "null" in [text.get_text() for text in ax.texts]
         assert "0.250000" in [text.get_text() for text in ax.texts]
     finally:
