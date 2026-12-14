@@ -21,6 +21,7 @@ def test_catalog_groups():
 
 def test_levassor_v2_experiments():
     from experiment_runner.paths import load_score
+    from experiment_runner.plotting import RESIDUAL_COLOR, tool_color
 
     assert callable(load_score("levassor-v2"))
     experiments = load_config(Path(__file__).resolve().parents[1])
@@ -30,8 +31,15 @@ def test_levassor_v2_experiments():
         "02_different_content_sets",
         "11_one_file",
         "17_similar_random_different_vs_duplicates",
+        "21_samle_sv_panhard_filter_dpi",
+        "21_samle_sv_panhard_filter_rni",
+        "31_score_for_pure_random",
     }
     assert all("levassor-measure" in exp.tools for exp in selected)
+    for exp in selected:
+        colors = {tool: tool_color(tool, i) for i, tool in enumerate(exp.tools)}
+        assert colors.pop("levassor-v2") == "#17becf"
+        assert "#17becf" not in {*colors.values(), RESIDUAL_COLOR}
 
 
 @pytest.mark.parametrize("kind", ["score_for_fastr", "score_for_random_filter", "score_for_panhard"])

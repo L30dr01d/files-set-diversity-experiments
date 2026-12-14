@@ -2,9 +2,13 @@ from __future__ import annotations
 
 COLORS = ("#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd",
           "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22", "#17becf")
-MEASURE_COLORS = dict(zip(
-    ("panhard-measure", "levassor-measure", "poisson-measure", "ncd1-measure"), COLORS
-))
+MEASURE_COLORS = {
+    "panhard-measure": COLORS[0],
+    "levassor-measure": COLORS[1],
+    "poisson-measure": COLORS[2],
+    "ncd1-measure": COLORS[3],
+    "levassor-v2": COLORS[9],
+}
 
 
 def tool_color(name: str, index: int) -> str:
