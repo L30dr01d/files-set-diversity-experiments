@@ -22,16 +22,16 @@ def test_catalog_groups():
             matrix_payload(experiments, invalid)
 
 
-def test_levassor_v2_experiments():
+def test_levassor_v3_experiments():
     from experiment_runner.paths import load_score
     from experiment_runner.plotting import RESIDUAL_COLOR, tool_color
 
-    assert callable(load_score("levassor-v2"))
+    assert callable(load_score("levassor-v3"))
     experiments = load_config(Path(__file__).resolve().parents[1])
-    selected = [exp for exp in experiments if "levassor-v2" in exp.tools]
+    selected = [exp for exp in experiments if "levassor-v3" in exp.tools]
     assert {exp.id for exp in selected} == {
         "01_different_sv_sets",
-        "02_different_content_sets",
+        "07_dataset_time",
         "11_one_file",
         "17_similar_random_different_vs_duplicates",
         "21_samle_sv_panhard_filter_dpi",
@@ -39,9 +39,14 @@ def test_levassor_v2_experiments():
         "31_score_for_pure_random",
     }
     assert all("levassor-measure" in exp.tools for exp in selected)
+    datasets = {exp.id[:2]: exp.datasets for exp in selected}
+    assert [name[:3] for name in datasets["01"]] == [
+        "001", "002", "003", "004", "005", "008", "017", "020", "021",
+    ]
+    assert "075_pure_random_100" in datasets["31"]
     for exp in selected:
         colors = {tool: tool_color(tool, i) for i, tool in enumerate(exp.tools)}
-        assert colors.pop("levassor-v2") == "#17becf"
+        assert colors.pop("levassor-v3") == "#17becf"
         assert "#17becf" not in {*colors.values(), RESIDUAL_COLOR}
 
 

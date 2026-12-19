@@ -15,7 +15,7 @@ dependencies = [
     "poisson-measure",
     "ncd1-measure",
     "levassor-measure",
-    "levassor-v2",
+    "levassor-v3",
     "fast-filter",
     "random-filter",
     "pure-random-filter",
@@ -40,7 +40,7 @@ spreadem = { workspace = true }
 poisson-measure = { workspace = true }
 ncd1-measure = { workspace = true }
 levassor-measure = { workspace = true }
-levassor-v2 = { workspace = true }
+levassor-v3 = { workspace = true }
 fast-filter = { workspace = true }
 pure-random-filter = { workspace = true }
 random-filter = { workspace = true }

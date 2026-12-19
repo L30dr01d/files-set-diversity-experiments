@@ -3,12 +3,12 @@ requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "levassor-v2"
+name = "levassor-v3"
 version = "0.1.0"
-description = "Frequency-compensated Levassor diversity score."
+description = "MinHash estimate of mean fourth-power Jaccard distance."
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = ["levassor-measure"]
+dependencies = ["levassor-measure", "numpy>=1.24"]
 
 [tool.uv.sources]
 levassor-measure = { workspace = true }

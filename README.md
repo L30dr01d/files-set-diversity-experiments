@@ -29,7 +29,7 @@ Experiment types:
 
 The pure random baseline uses sorted filenames and a configurable starting seed (default 0). Score and issue experiments run ten consecutive seeds and plot the minimum and maximum at each remaining-file count. Coverage uses the starting seed. Each experiment measures the full set and every removal through two files.
 
-- `score_for_pure_random` plots Panhard, Levassor, Levassor v2, Poisson and NCD1 diversity, plus the Panhard residual. Vertical bands span the first Panhard decrease, first Levassor decrease and maximum Panhard plus residual across runs.
+- `score_for_pure_random` plots Panhard, Levassor, Levassor v3, Poisson and NCD1 diversity, plus the Panhard residual. Vertical bands span the first Panhard decrease, first Levassor decrease and maximum Panhard plus residual across runs.
 - `coverage_with_filter_pure_random` plots line and MC/DC coverage for Verilator and Icarus at each remaining file count.
 - `issues_after_filter_pure_random` plots total matches and distinct diagnostic IDs against the percentage of files remaining.
 
@@ -39,7 +39,7 @@ All three Panhard-filter families (score, coverage and issues) require `"options
 
 Coverage experiments require matching MC/DC-capable Clang and LLVM tools plus `jq`. Each draw runs independently. The runner merges its raw profiles with `llvm-profdata merge` and reads the line and MC/DC percentages from one `llvm-cov export -summary-only` report per analyzer.
 
-The measure plots use consistent colors for Panhard (blue), Levassor (orange), Levassor v2 (cyan), Poisson (green), and NCD1 (red). Coverage plots use Icarus `C0` and Verilator `C1`. The shared-suite column in `coverage_with_filter_fast` uses purple.
+The measure plots use consistent colors for Panhard (blue), Levassor (orange), Levassor v3 (cyan), Poisson (green), and NCD1 (red). Coverage plots use Icarus `C0` and Verilator `C1`. The shared-suite column in `coverage_with_filter_fast` uses purple.
 Spawned workers are capped at 4 GiB so a runaway score cannot take down the GitHub runner.
 
 Every experiment produces an interactive Plotly figure. **Fit to scale** is the default. Coverage and files-kept percentages use 0–100%. Normalized scores use 0–1, expanding when needed to include residuals and adjusted scores outside that interval. **Fit to data** adjusts each Y-axis to its observations. Each ordinary job artifact includes a self-contained HTML preview of its assigned measurements. Open `<job-id>.html` offline to inspect the job, including any gaps for failed measurements. The accompanying JSON records use the same record fields: `experiment`, `measurement`, `dataset`, `column`, and `payload`. The payload holds the measurements specific to that experiment type. The gallery aggregates only the JSON records to build the full experiment figure.

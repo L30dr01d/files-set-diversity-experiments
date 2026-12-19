@@ -16,7 +16,7 @@ MEASURE_COLORS = {
     "levassor-measure": COLORS[1],
     "poisson-measure": COLORS[2],
     "ncd1-measure": COLORS[3],
-    "levassor-v2": COLORS[9],
+    "levassor-v3": COLORS[9],
 }
 
 

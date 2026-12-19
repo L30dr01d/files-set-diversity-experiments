@@ -26,14 +26,19 @@
         "001_random_sv_50",
         "002_caesar_001_50",
         "003_different_sv_subjective_50",
-        "004_similar_sv_subjective_50"
+        "004_similar_sv_subjective_50",
+        "005_random_sv_50",
+        "008_duplicates_sv_25x2_50",
+        "017_different_sv_cut_from_003_10",
+        "020_similar_sv_cut_from_004_10",
+        "021_duplicates_sv_5x2_cut_from_004_10"
       ],
       "tools": [
         "panhard-measure",
         "levassor-measure",
         "poisson-measure",
         "ncd1-measure",
-        "levassor-v2"
+        "levassor-v3"
       ]
     },
     {
@@ -50,8 +55,7 @@
         "panhard-measure",
         "levassor-measure",
         "poisson-measure",
-        "ncd1-measure",
-        "levassor-v2"
+        "ncd1-measure"
       ]
     },
     {
@@ -126,7 +130,8 @@
         "026_generated_files_56000"
       ],
       "tools": [
-        "levassor-measure"
+        "levassor-measure",
+        "levassor-v3"
       ]
     },
     {
@@ -187,7 +192,7 @@
         "levassor-measure",
         "poisson-measure",
         "ncd1-measure",
-        "levassor-v2"
+        "levassor-v3"
       ]
     },
     {
@@ -307,7 +312,7 @@
         "levassor-measure",
         "poisson-measure",
         "ncd1-measure",
-        "levassor-v2"
+        "levassor-v3"
       ]
     },
     {
@@ -394,7 +399,7 @@
         "levassor-measure",
         "poisson-measure",
         "ncd1-measure",
-        "levassor-v2"
+        "levassor-v3"
       ]
     },
     {
@@ -422,7 +427,7 @@
         "levassor-measure",
         "poisson-measure",
         "ncd1-measure",
-        "levassor-v2"
+        "levassor-v3"
       ]
     },
     {
@@ -578,14 +583,15 @@
       "datasets": [
         "001_random_sv_50",
         "073_sv-test_cut_first_100",
-        "074_random_otk_50"
+        "074_random_otk_50",
+        "075_pure_random_100"
       ],
       "tools": [
         "panhard-measure",
         "levassor-measure",
         "poisson-measure",
         "ncd1-measure",
-        "levassor-v2"
+        "levassor-v3"
       ]
     },
     {
