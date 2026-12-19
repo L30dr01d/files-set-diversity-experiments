@@ -122,15 +122,25 @@ SITE_URL=https://example.github.io BASE_PATH=/ci-experiments/ npm --prefix site 
 ```bash
 python tools/copy_file.py --input /path/to/file --output-dir datasets/027_one_sv_file_25 --count 25
 python tools/copy_idr_flat.py --input ../deptycheck --output datasets/031_deptycheck_original
-python tools/rename_lowercase_idents.py --input-dir datasets/031_deptycheck_original_768 --output-dir datasets/032_deptycheck_renamed_768 --mode same-length
-python tools/rename_lowercase_idents.py --input-dir datasets/031_deptycheck_original_768 --output-dir datasets/033_deptycheck_renamed128_768 --mode 128
-python tools/combine_datasets.py \
-  datasets/031_deptycheck_original_768 \
-  datasets/032_deptycheck_renamed_same_length_768 \
-  datasets/033_deptycheck_renamed128_768 \
-  datasets/034_deptycheck_renamed128_2_768
 ```
 
-`copy_idr_flat` writes to `{output}_{count}` (file count appended). `rename_lowercase_idents` keeps keywords and Capitalized words, renames lowercase-starting tokens; `--mode same-length` or `128`; optional `--seed` (default 0). `combine_datasets` writes every pair, then every triple, then all four; copied files are prefixed with the source id.
+`copy_idr_flat` appends the file count to the output directory name. Dataset 031 contains the first 192 files in filename order from the original 384-file set. To regenerate datasets 032–035 and 047–071 from the checked-in subset, run
+
+```bash
+src=datasets/031_deptycheck_original_192
+python tools/rename_lowercase_idents.py --input-dir "$src" --output-dir datasets/032_deptycheck_renamed_same_length_192 --mode same-length --seed 0
+python tools/rename_lowercase_idents.py --input-dir "$src" --output-dir datasets/033_deptycheck_renamed_same_length_2_192 --mode same-length --seed 1
+python tools/rename_lowercase_idents.py --input-dir "$src" --output-dir datasets/034_deptycheck_renamed128_192 --mode 128 --seed 0
+python tools/rename_lowercase_idents.py --input-dir "$src" --output-dir datasets/035_deptycheck_renamed128_2_192 --mode 128 --seed 1
+python tools/combine_datasets.py \
+  datasets/031_deptycheck_original_192 \
+  datasets/032_deptycheck_renamed_same_length_192 \
+  datasets/033_deptycheck_renamed_same_length_2_192 \
+  datasets/034_deptycheck_renamed128_192 \
+  datasets/035_deptycheck_renamed128_2_192 \
+  --start 47 --max-level 4
+```
+
+`rename_lowercase_idents` renames lowercase-starting tokens while preserving keywords and capitalized words. The combination command prefixes filenames with their source ID and writes 10 pairs (384 files each), 10 triples (576 each), and 5 four-way combinations (768 each).
 
 Set an experiment's optional `disable_reason` to a nonempty string to exclude it from CI and display the reason in the gallery. Manual runs remain available.

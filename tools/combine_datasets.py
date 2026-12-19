@@ -3,11 +3,11 @@ Combine dataset directories into every pair, then every triple, …, then all N.
 
 CLI usage:
     python tools/combine_datasets.py \\
-      datasets/031_deptycheck_original_384 \\
-      datasets/032_deptycheck_renamed_same_length_384 \\
-      datasets/033_deptycheck_renamed_same_length_2_384 \\
-      datasets/034_deptycheck_renamed128_384 \\
-      datasets/035_deptycheck_renamed128_2_384 \\
+      datasets/031_deptycheck_original_192 \\
+      datasets/032_deptycheck_renamed_same_length_192 \\
+      datasets/033_deptycheck_renamed_same_length_2_192 \\
+      datasets/034_deptycheck_renamed128_192 \\
+      datasets/035_deptycheck_renamed128_2_192 \\
       --start 47 --max-level 4
 """
 

@@ -17,7 +17,7 @@ def _load():
 
 def test_source_id_reads_leading_digits():
     mod = _load()
-    assert mod.source_id(Path("datasets/031_deptycheck_original_384")) == "031"
+    assert mod.source_id(Path("datasets/031_deptycheck_original_192")) == "031"
     assert mod.source_id(Path("035_031+032_768")) == "035"
 
 
