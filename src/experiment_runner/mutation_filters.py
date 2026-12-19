@@ -4,6 +4,7 @@ import hashlib
 import json
 import random
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -19,6 +20,7 @@ from .mutation_log import MutationLog
 from .mutation_observations import observe
 from .plotting import peak_position
 
+SEEDS = range(10)
 FILTERS = ("dpi", "rni", "random", "fast", "adequate")
 
 
@@ -146,7 +148,7 @@ def _validate(name, base, files):
 
 
 def select(name: str, base: dict, work: Path, log: MutationLog) -> list[str]:
-    if name not in FILTERS or log.seed != base["seed"]:
+    if name not in FILTERS or log.seed not in SEEDS:
         raise ValueError("unknown filter or mismatched seed")
     paths = [(work / "designs" / file).absolute() for file in base["files"]]
     if _hashes(paths) != base["hashes"]:
@@ -165,8 +167,20 @@ def _digest(value):
     return hashlib.sha256(encoded).hexdigest()
 
 
-def filter_row(name: str, base: dict, files: list[str]) -> dict:
-    return _row(name, files, base["seed"], _digest(base))
+def filter_runs(name: str, base: dict, work: Path, log: MutationLog) -> list[dict]:
+    if log.seed != base["seed"]:
+        raise ValueError("mismatched campaign seed")
+    rows = []
+    for seed in SEEDS:
+        run_log = replace(log, seed=seed)
+        with run_log.stage("selection", filter=name):
+            files = select(name, base, work, run_log)
+            rows.append(filter_row(name, base, files, seed))
+    return rows
+
+
+def filter_row(name: str, base: dict, files: list[str], seed: int) -> dict:
+    return _row(name, files, seed, _digest(base))
 
 
 def _row(name, files, seed, digest):
@@ -182,19 +196,26 @@ def _row(name, files, seed, digest):
 
 
 def gather(base: dict, rows: list[dict], work: Path, log: MutationLog) -> dict:
-    if len(rows) != len(FILTERS) or {row.get("name") for row in rows} != set(FILTERS):
-        raise ValueError("expected exactly one row per mutation filter")
+    expected = {(name, seed) for name in FILTERS for seed in SEEDS}
+    if (len(rows) != len(expected)
+            or any(not isinstance(row, dict) or type(row.get("seed")) is not int for row in rows)
+            or {(row.get("name"), row["seed"]) for row in rows} != expected):
+        raise ValueError("expected exactly one row per mutation filter and seed")
     digest = _digest(base)
-    selected = {}
-    for row in rows:
-        name, files = row["name"], row.get("files")
+    selected = {name: [] for name in FILTERS}
+    coverage = {}
+    for row in sorted(rows, key=lambda row: row["seed"]):
+        name, files, seed = row["name"], row.get("files"), row["seed"]
         _validate(name, base, files)
-        if row != _row(name, files, base["seed"], digest):
+        if row != _row(name, files, seed, digest):
             raise ValueError(f"mismatched filter inputs for {name}")
-        covered = _covered_lines(work, files)
-        log.event("retained", filter=name, files=files, count=len(files),
+        key = tuple(files)
+        if key not in coverage:
+            coverage[key] = _covered_lines(work, files)
+        covered = coverage[key]
+        log.event("retained", filter=name, selection_seed=seed, files=files, count=len(files),
                   covered=covered, total_lines=base["covered"])
         if name == "adequate" and covered != base["covered"]:
             raise ValueError("FAST adequate lost line coverage")
-        selected[name] = files
-    return {"original": base["files"], **{name: selected[name] for name in FILTERS}}
+        selected[name].append(files)
+    return {"original": base["files"], **selected}

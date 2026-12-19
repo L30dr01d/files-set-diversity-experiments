@@ -60,6 +60,8 @@ def test_grouped_timing_bars():
     assert [t.y for t in fig.data] == [(3, None), (5, None), (2, None)]
     assert preparation.offsetgroup == selection.offsetgroup != panhard.offsetgroup
     assert selection.text[0] == "7 s"
+    assert panhard.marker.color == "#636efa"
+    assert selection.marker.color == "#00cc96"
 
 
 def test_configured_worker_and_checkpoint(tmp_path, monkeypatch):

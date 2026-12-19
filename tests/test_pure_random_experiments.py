@@ -223,3 +223,16 @@ def test_remeasured_seed_keeps_one_draw_when_only_runtime_varies():
     measurement["value"] = 0.9
     with pytest.raises(ValueError, match="conflicting result"):
         merge_runs(draw, other)
+
+
+def test_adjusted_envelope():
+    exp = next(e for e in load_experiments(Path("experiments.json")) if e.type == "score_for_pure_random")
+    runs = [dict(seed=i, steps=[dict(remaining_count=n, measures={
+        tool: dict(value=.5, residual=r) for tool in exp.tools
+    }) for n, r in zip([3, 2], [initial, .25])]) for i, initial in enumerate([.125, .5, None])]
+    fig = build_figure(exp, {(exp.datasets[0], col): {"runs": runs} for col in exp.tools})
+    dashed = [t for t in fig.data if t.line.dash == "dash"]
+    assert len(dashed) == 6
+    assert [t.name for t in dashed[:3]] == ["Residual"] * 3
+    assert [list(t.y) for t in dashed[3:]] == [[.5, .25], [.5, .625], [.5, .4375]]
+    assert dashed[3].line.color != dashed[0].line.color

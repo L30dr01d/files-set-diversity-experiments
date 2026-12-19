@@ -75,7 +75,8 @@ def campaign(tmp_path, monkeypatch):
     monkeypatch.setattr(pipeline, "baseline", baseline)
     monkeypatch.setattr("experiment_runner.mutation_filters._covered_lines", lambda *_: 1)
     monkeypatch.setattr(pipeline, "prepare", prepare)
-    monkeypatch.setattr(pipeline, "select", lambda name, *args: names[:2])
+    monkeypatch.setattr("experiment_runner.mutation_filters.select",
+                        lambda name, base, work, log: names[:2] if name != "random" or log.seed < 5 else names)
     monkeypatch.setattr(pipeline, "observe", observe)
     stage("baseline")
     for name in FILTERS:
@@ -91,8 +92,8 @@ def test_stages(campaign):
         stage("execute", str(i))
     stage("aggregate")
     payload = json.loads((work / "payload.json").read_text())
-    assert payload["detected"] == [2, 1, 1, 1, 1, 1]
-    assert payload["files"] == [4, 2, 2, 2, 2, 2]
+    assert payload["detected"] == [[2], [1]*10, [1]*10, [1]*5 + [2]*5, [1]*10, [1]*10]
+    assert payload["files"] == [[4], [2]*10, [2]*10, [2]*5 + [4]*5, [2]*10, [2]*10]
     assert payload["sampled"] == [f"normalized_{i}" for i in range(100)]
     assert not list(work.rglob("*.profraw"))
     events = [json.loads(line) for line in (work / "logs/execute-0.jsonl").read_text().splitlines()]

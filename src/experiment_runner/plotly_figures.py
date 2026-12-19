@@ -9,7 +9,8 @@ from plotly.subplots import make_subplots
 
 from .config import TIMING_TYPE
 from .coverage_with_filter_fast import BUDGET_PERCENTS, GOALS, PLOT_ROWS
-from .plotting import COLORS, RESIDUAL_COLOR, first_decrease_position, peak_position, tool_color
+from .plotting import ADJUSTED_COLOR, ADJUSTED_LABEL, adjusted_scores
+from .plotting import FILTER_COLORS, RESIDUAL_COLOR, first_decrease_position, peak_position, tool_color
 from .plot_numbers import ZOOM_TICKS, format_figure, numeric_ticks, plot_number
 from .random_ranges import envelope, score_ranges
 from .results import collect_cells, for_seed, merge_runs
@@ -29,6 +30,8 @@ def _issue_tools(tool):
 def _add_residual(panel, x, residuals, scores):
     panel.append(go.Scatter(x=x, y=residuals, name="Residual", mode="lines",
                             line=dict(color=RESIDUAL_COLOR, dash="dash")))
+    panel.append(go.Scatter(x=x, y=adjusted_scores(scores, residuals), name=ADJUSTED_LABEL,
+                            mode="lines", line=dict(color=ADJUSTED_COLOR, dash="dash")))
     return peak_position(x, residuals, scores)
 
 
@@ -60,10 +63,12 @@ def _timing_figure(exp, cells):
     tools = {tool for _, tool in cells}
     if "panhard" in tools:
         fig.add_bar(name=f"Panhard {exp.options['ranking'].upper()}", x=datasets, y=panhard,
+                    marker_color=FILTER_COLORS[exp.options["ranking"]],
                     offsetgroup="panhard", text=labels(panhard), textposition="outside", cliponaxis=False)
     if "fast" in tools:
         fig.add_bar(name="FAST · coverage and preparation", x=datasets, y=preparation, offsetgroup="fast")
         fig.add_bar(name="FAST · filtering", x=datasets, y=selection, offsetgroup="fast",
+                    marker_color=FILTER_COLORS["adequate"],
                     text=labels(totals), textposition="outside", cliponaxis=False)
     missing = sum(
         value is None and (dataset, tool) in cells
@@ -79,21 +84,24 @@ def _timing_figure(exp, cells):
 
 
 def _mutation_figure(exp, cells):
+    from .mutation_filters import FILTERS
+    from .mutation_pipeline import SAMPLE_SIZE
+
     data = cells.get((exp.datasets[0], "mutations"))
     if data is None:
         raise ValueError(f"{exp.id}: missing mutation result")
     fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.1)
     for row, (key, title, upper) in enumerate((
-        ("files", "Files retained", data["files"][0]),
-        ("detected", "Mutants detected", 100),
+        ("files", "Files retained", data["files"][0][0]),
+        ("detected", "Mutants detected", SAMPLE_SIZE),
     ), 1):
-        fig.add_bar(row=row, col=1, name=title, x=data["labels"], y=data[key],
-                    marker_color=COLORS[:len(data["labels"])], text=data[key],
-                    textposition="outside", cliponaxis=False)
+        for name, label, values in zip(("original", *FILTERS), data["labels"], data[key], strict=True):
+            box = _coverage_box(values, label, label, FILTER_COLORS[name])
+            fig.add_trace(box, row=row, col=1)
         fig.update_yaxes(row=row, col=1, title_text=title, range=[0, upper],
                          dtick=max(1, upper // 5))
     fig.update_layout(title=exp.title, showlegend=False, height=720)
-    return fig
+    return format_figure(fig)
 
 
 def build_figure(exp, cells):
@@ -446,14 +454,18 @@ def _layout(exp, panels, stops, peaks, decreases, missing, partial):
                 if upper <= 10 and hi - lo < 6:
                     fig.update_yaxes(dtick=1, row=row, col=col)
             limits = [lo - pad, hi + pad]
-        fig.update_yaxes(range=limits, row=row, col=col)
+        scale = [0, upper]
+        if values and any(trace.name == "Residual" for trace in traces):
+            # Residuals can be negative and the adjusted score can exceed one.
+            scale = [min(0, lo), max(upper, hi)]
+        fig.update_yaxes(range=scale, row=row, col=col)
         menus.append(dict(
-            type="buttons", direction="right", showactive=False,
+            type="buttons", direction="right", showactive=True, active=1,
             x=fig.get_subplot(row, col).xaxis.domain[1], xanchor="right", y=fig.layout[axis].domain[1], yanchor="bottom",
             pad=dict(b=24),
             buttons=[
                 dict(label="Fit to data", method="relayout", args=[{axis + ".range": limits}]),
-                dict(label="Fit to scale", method="relayout", args=[{axis + ".range": [0, upper]}]),
+                dict(label="Fit to scale", method="relayout", args=[{axis + ".range": scale}]),
             ],
         ))
     title = f"{exp.title} · {missing} missing executions"

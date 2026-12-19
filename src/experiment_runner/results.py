@@ -84,19 +84,26 @@ def merge_runs(*payloads):
 
 def _validate_mutations(experiment, data):
     from fast_filter import budget_from_percent
+    from .mutation_filters import SEEDS
     from .mutation_pipeline import LABELS, SAMPLE_SIZE
 
     if not isinstance(data, dict) or data.get("labels") != list(LABELS):
         raise ValueError("invalid mutation categories")
     files, detected, sampled = (data.get(key) for key in ("files", "detected", "sampled"))
+    lengths = [1] + [len(SEEDS)] * (len(LABELS) - 1)
     for counts in (files, detected):
         if (not isinstance(counts, list) or len(counts) != len(LABELS)
-                or any(type(n) is not int or n < 0 or n > counts[0] for n in counts)):
+                or any(not isinstance(group, list) or len(group) != length
+                       for group, length in zip(counts, lengths, strict=True))
+                or any(type(n) is not int or n < 0 or n > counts[0][0]
+                       for group in counts for n in group)):
             raise ValueError("invalid mutation counts or subset exceeds Original")
-    if (min(files[:4]) < 2 or files[4] != budget_from_percent(files[0], 50) or not files[5]
-            or (experiment.datasets == ("009_random_sv_150",) and files[0] != 150)):
+    original = files[0][0]
+    if (any(min(group) < 2 for group in files[:4])
+            or set(files[4]) != {budget_from_percent(original, 50)} or not min(files[5])
+            or (experiment.datasets == ("009_random_sv_150",) and original != 150)):
         raise ValueError("invalid mutation set sizes")
-    if (detected[0] > SAMPLE_SIZE or not isinstance(sampled, list) or len(sampled) != SAMPLE_SIZE
+    if (detected[0][0] > SAMPLE_SIZE or not isinstance(sampled, list) or len(sampled) != SAMPLE_SIZE
             or not all(isinstance(item, str) and item.strip() for item in sampled)
             or len(set(sampled)) != SAMPLE_SIZE):
         raise ValueError("expected 100 distinct mutations")

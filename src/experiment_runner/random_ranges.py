@@ -6,11 +6,12 @@ from statistics import median
 
 import plotly.graph_objects as go
 
+from .plotting import ADJUSTED_COLOR, ADJUSTED_LABEL, adjusted_scores
 from .plotting import RESIDUAL_COLOR, first_decrease_position, peak_position
 from .score_for_panhard import PANHARD
 
 
-def envelope(runs, getter, label, color, *, percent=False, landmarks=()):
+def envelope(runs, getter, label, color, *, percent=False, landmarks=(), dash=None):
     samples = defaultdict(list)
     for run in runs:
         for step in run["steps"]:
@@ -36,7 +37,7 @@ def envelope(runs, getter, label, color, *, percent=False, landmarks=()):
             text.append("<br>".join([f"{n} files", f"Contributing runs: {len(samples[n])}", *events]))
         for y, fill, width in ((low, None, 1), (high, "tonexty", 1), (middle, None, 3)):
             traces.append(go.Scatter(x=x, y=y, name=label, mode="lines+markers",
-                                     line=dict(color=color, width=width), marker_size=3,
+                                     line=dict(color=color, width=width, dash=dash), marker_size=3,
                                      text=text, customdata=customdata,
                                      hovertemplate=("%{text}<br>Min %{customdata[0]} · Median %{customdata[1]}"
                                                     " · Max %{customdata[2]}"),
@@ -46,6 +47,7 @@ def envelope(runs, getter, label, color, *, percent=False, landmarks=()):
 
 def score_ranges(runs, tools, colors):
     landmarks = defaultdict(list)
+    adjusted = []
     for run in runs:
         steps = run["steps"]
         x = [step["remaining_count"] for step in steps]
@@ -59,6 +61,10 @@ def score_ranges(runs, tools, colors):
                 landmarks[name].append(decrease)
             if tool == PANHARD:
                 residuals = [step["measures"][tool]["residual"] for step in steps]
+                adjusted.append(dict(steps=[
+                    dict(remaining_count=n, value=v)
+                    for n, v in zip(x, adjusted_scores(values, residuals), strict=True)
+                ]))
                 peak = peak_position(x, residuals, values)
                 if peak is not None:
                     landmarks["Maximum Panhard + residual"].append(peak)
@@ -67,5 +73,7 @@ def score_ranges(runs, tools, colors):
         traces.extend(envelope(runs, lambda s: s["measures"][tool]["value"], tool, colors[tool],
                                landmarks=landmarks.items()))
     traces.extend(envelope(runs, lambda s: s["measures"][PANHARD]["residual"], "Residual",
-                           RESIDUAL_COLOR, landmarks=landmarks.items()))
+                           RESIDUAL_COLOR, landmarks=landmarks.items(), dash="dash"))
+    traces.extend(envelope(adjusted, lambda s: s["value"], ADJUSTED_LABEL,
+                           ADJUSTED_COLOR, landmarks=landmarks.items(), dash="dash"))
     return traces, landmarks

@@ -42,7 +42,9 @@ Coverage experiments require matching MC/DC-capable Clang and LLVM tools plus `j
 The measure plots use consistent colors for Panhard (blue), Levassor (orange), Levassor v2 (cyan), Poisson (green), and NCD1 (red). Coverage plots use Icarus `C0` and Verilator `C1`. The shared-suite column in `coverage_with_filter_fast` uses purple.
 Spawned workers are capped at 4 GiB so a runaway score cannot take down the GitHub runner.
 
-Every experiment produces an interactive Plotly figure. **Fit to data** adjusts each Y-axis to its observations. **Fit to scale** shows 0–100% on coverage and files-kept panels and 0–1 on normalized score panels. Each ordinary job artifact includes a self-contained HTML preview of its assigned measurements. Open `<job-id>.html` offline to inspect the job, including any gaps for failed measurements. The accompanying JSON records use the same record fields: `experiment`, `measurement`, `dataset`, `column`, and `payload`. The payload holds the measurements specific to that experiment type. The gallery aggregates only the JSON records to build the full experiment figure.
+Every experiment produces an interactive Plotly figure. **Fit to scale** is the default. Coverage and files-kept percentages use 0–100%. Normalized scores use 0–1, expanding when needed to include residuals and adjusted scores outside that interval. **Fit to data** adjusts each Y-axis to its observations. Each ordinary job artifact includes a self-contained HTML preview of its assigned measurements. Open `<job-id>.html` offline to inspect the job, including any gaps for failed measurements. The accompanying JSON records use the same record fields: `experiment`, `measurement`, `dataset`, `column`, and `payload`. The payload holds the measurements specific to that experiment type. The gallery aggregates only the JSON records to build the full experiment figure.
+
+Wherever Panhard and residual appear together, two dashed lines show the residual and `Panhard + residual − initial residual`. The latter starts at the initial Panhard score. Experiment 31 computes it separately for each run before taking the minimum, median and maximum. Missing initial residuals exclude that run from the adjusted series.
 
 In experiments 31 and 33, the thick line shows the median across runs at each remaining file count. Shading spans the minimum and maximum. Hover for all three values and the number of contributing runs. Gaps indicate that no runs supplied a value.
 
@@ -68,7 +70,9 @@ To resume a seeded score or issue experiment, reuse its results directory. Each 
 
 Experiment `34_mutations` measures how many changes to Verilator each subset still detects. The original set has 150 designs in `009_random_sv_150`. DPI and RNI keep the first peak of Panhard plus residual over the full trace. Pure random draws a size from 2 through 150. FAST++ keeps 75 files and FAST adequate preserves the union of covered lines.
 
-Seed 0 controls random selection and the sample of 100 distinct mutations with positive LLVM coverage. [mull.yml](tools/mutations/mull.yml) pins 18 C++ operators on Verilator’s own source. [build.sh](tools/mutations/build.sh) checks the Mull 0.39.1 packages for LLVM 18.1.3. Both builds use [Verilator commit `0207a719`](https://github.com/verilator/verilator/commit/0207a71900ec931471239dc4b6805a5c8dcd39d2). CWM (`febe1701`) uses the bundled rules from `verilog-model` (`0f0f983e`).
+Each of the five filters runs ten times with selection seeds 0 through 9. Both **Files retained** and **Mutants detected** show the median, quartiles and minimum-to-maximum whiskers. Repeated subsets count separately. Constant results and the gray Original reference appear as flat boxes. RNI and FAST line adequate share their colors with the timing comparison.
+
+The campaign uses seed 0 to sample 100 distinct mutations with positive LLVM coverage. Each mutant runs once per original design. All 50 subsets share these observations, and each detects the mutant at most once. [mull.yml](tools/mutations/mull.yml) pins 18 C++ operators on Verilator’s own source. [build.sh](tools/mutations/build.sh) checks the Mull 0.39.1 packages for LLVM 18.1.3. Both builds use [Verilator commit `0207a719`](https://github.com/verilator/verilator/commit/0207a71900ec931471239dc4b6805a5c8dcd39d2). CWM (`febe1701`) uses the bundled rules from `verilog-model` (`0f0f983e`).
 
 ### Reproduce on Ubuntu 24.04 amd64
 
@@ -91,7 +95,7 @@ For each design, compare the ordered list of CWM issue IDs (including duplicates
 
 ### Inspect slow designs, filter peaks and detection reasons
 
-Local outputs include `output/34_mutations.{html,svg}`, subset membership in `output/34_mutations/sets.json` and sampled IDs and build metadata in `manifest.json`. Logs append on retries. Use a fresh directory for independent runs. In CI, download the relevant `mutation-logs-<job>-<index>-<attempt>` artifacts, including those from failed jobs. The job logs show durations, pool size, retained files, detections and timeout counts. The aggregate job warns if every mutant timed out on every design.
+Local outputs include `output/34_mutations.{html,svg}`, subset membership in `output/34_mutations/sets.json` and sampled IDs and build metadata in `manifest.json`. Each filter’s entry in `sets.json` contains ten file lists in seed order. The `files` and `detected` arrays in `payload.json` follow label order, with one value for Original and ten values per filter in matching seed order. Regenerate older single-run mutation results before rendering. Logs append on retries. Use a fresh directory for independent runs. In CI, download the relevant `mutation-logs-<job>-<index>-<attempt>` artifacts, including those from failed jobs. The job logs show durations, pool size, retained files, detections and timeout counts. The aggregate job warns if every mutant timed out on every design.
 
 ```bash
 cd output/34_mutations/logs

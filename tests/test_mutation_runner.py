@@ -12,7 +12,8 @@ from experiment_runner.results import collect_cells, validate_payload
 ENTRY = dict(id="34_mutations", type="mutations", title="Mutant detections",
              datasets=["009_random_sv_150"], tools=[])
 PAYLOAD = dict(labels=["Original", "DPI", "RNI", "Pure random", "FAST 50%", "FAST line adequate"],
-               files=[150, 25, 16, 20, 75, 50], detected=[2, 1, 1, 0, 2, 1],
+               files=[[150], [25]*10, [16]*10, list(range(20, 30)), [75]*10, [50]*10],
+               detected=[[2], [1]*10, [1]*10, [0]*5 + [2]*5, [2]*10, [1]*10],
                sampled=[f"id-{i}" for i in range(100)])
 
 
@@ -67,10 +68,21 @@ def test_mutation_round_trip(checkout, monkeypatch, capsys):
     cells = collect_cells(exp, work / "results")
     assert cells == {("009_random_sv_150", "mutations"): PAYLOAD}
     fig = build_figure(exp, cells)
-    assert len(fig.data) == 2 and list(fig.data[1].y) == [2, 1, 1, 0, 2, 1]
-    assert list(fig.data[0].y) == PAYLOAD["files"]
-    assert fig.data[0].x == fig.data[1].x == tuple(PAYLOAD["labels"])
-    assert fig.data[0].marker.color == fig.data[1].marker.color
+    assert len(fig.data) == 12
+    for i, label in enumerate(PAYLOAD["labels"]):
+        files, detected = fig.data[i], fig.data[i+6]
+        assert files.type == detected.type == "box"
+        assert files.x == detected.x == (label,)
+        assert files.marker.color == detected.marker.color
+        for trace, key in [(files, "files"), (detected, "detected")]:
+            values = PAYLOAD[key][i]
+            assert trace.lowerfence == (min(values),)
+            assert trace.upperfence == (max(values),)
+    assert fig.data[0].marker.color == "#7f7f7f"
+    assert fig.data[2].marker.color == "#636efa"
+    assert fig.data[5].marker.color == "#00cc96"
+    assert fig.data[3].median == (24.5,)
+    assert fig.data[9].median == (1,)
     assert fig.layout.yaxis.range[0] == 0
     assert fig.layout.yaxis2.range == (0, 100)
     for suffix in ("html", "svg"):
@@ -99,9 +111,14 @@ def test_failed_retry_removes_cell(checkout, monkeypatch):
 
 
 @pytest.mark.parametrize("payload", [
-    None, {}, dict(PAYLOAD, detected=[2, 3, 0, 0, 1, 1]), dict(PAYLOAD, detected=[101] * 6),
-    dict(PAYLOAD, detected=[True] * 6), dict(PAYLOAD, files=[149, 2, 2, 2, 75, 1]),
-    dict(PAYLOAD, files=[150, 151, 2, 2, 75, 1]), dict(PAYLOAD, labels=["Original"] * 6),
+    None, {}, dict(PAYLOAD, detected=[2, 3, 0, 0, 1, 1]),
+    *(dict(PAYLOAD, detected=[[2], bad, *PAYLOAD["detected"][2:]])
+      for bad in ([1]*9, [1]*9 + [3], [True]*10)),
+    dict(PAYLOAD, detected=[[101], *PAYLOAD["detected"][1:]]),
+    dict(PAYLOAD, files=[[149], *PAYLOAD["files"][1:]]),
+    dict(PAYLOAD, files=[[150], [151]*10, *PAYLOAD["files"][2:]]),
+    dict(PAYLOAD, files=[*PAYLOAD["files"][:4], [74]*10, [50]*10]),
+    dict(PAYLOAD, labels=["Original"] * 6),
     dict(PAYLOAD, sampled=["same"] * 100), dict(PAYLOAD, sampled=PAYLOAD["sampled"][:-1]),
 ])
 def test_invalid_cell(payload):

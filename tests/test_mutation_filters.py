@@ -77,17 +77,18 @@ def test_fast_real_draws(tmp_path, log):
 def test_gather(base, tmp_path, log, monkeypatch):
     base["covered"] = 20
     monkeypatch.setattr(filters, "_covered_lines", lambda work, files: 20 if "c.sv" in files else 10)
-    rows = [filters.filter_row(name, base, ["a.sv", "c.sv"]) for name in filters.FILTERS]
+    rows = [filters.filter_row(name, base, ["a.sv", "c.sv"], seed)
+            for name in filters.FILTERS for seed in range(10)]
     sets = filters.gather(base, rows[::-1], tmp_path, log)
     assert list(sets) == ["original", "dpi", "rni", "random", "fast", "adequate"]
     assert sets["original"] == base["files"]
-    assert sets["dpi"] == sets["rni"] == ["a.sv", "c.sv"]
+    assert sets["dpi"] == sets["rni"] == [["a.sv", "c.sv"]] * 10
     for broken in [rows[:-1], rows + rows[:1], [dict(rows[0], seed=2), *rows[1:]]]:
         with pytest.raises(ValueError):
             filters.gather(base, broken, tmp_path, log)
     for files in [[], ["a.sv", "a.sv"], ["a.sv", "x.sv"], ["a.sv", "b.sv"]]:
         with pytest.raises(ValueError):
-            row = filters.filter_row("adequate", base, files)
+            row = filters.filter_row("adequate", base, files, 9)
             filters.gather(base, [*rows[:-1], row], tmp_path, log)
     base["hashes"]["a.sv"] = "changed"
     with pytest.raises(ValueError):
@@ -130,8 +131,9 @@ def test_baseline_portable_line_hits(base, tmp_path, log, monkeypatch):
 
 
 def test_gather_rejects_truncated_membership(base, tmp_path, log):
-    rows = [filters.filter_row(name, base, ["a.sv", "c.sv"]) for name in filters.FILTERS]
-    rows[0] = filters.filter_row("dpi", base, ["a.sv", "b.sv", "c.sv"])
+    rows = [filters.filter_row(name, base, ["a.sv", "c.sv"], seed)
+            for name in filters.FILTERS for seed in range(10)]
+    rows[0] = filters.filter_row("dpi", base, ["a.sv", "b.sv", "c.sv"], 0)
     rows[0]["files"].remove("b.sv")
     with pytest.raises(ValueError):
         filters.gather(base, rows, tmp_path, log)
@@ -177,3 +179,18 @@ def test_native_baseline_and_subset_counts(tmp_path, log, monkeypatch):
     base = filters.baseline(paths, tmp_path, log)
     assert filters._covered_lines(tmp_path, ["a.sv", "c.sv"]) == base["covered"] - 1
     assert filters._covered_lines(tmp_path, ["a.sv", "b.sv"]) == base["covered"]
+
+
+@pytest.mark.parametrize("name", filters.FILTERS)
+def test_filter_runs(name, base, tmp_path, log, monkeypatch):
+    seen = []
+
+    def select(name, base, work, run_log):
+        seen.append(run_log.seed)
+        return ["a.sv", "c.sv"]
+
+    monkeypatch.setattr(filters, "select", select)
+    rows = filters.filter_runs(name, base, tmp_path, log)
+    assert [r["seed"] for r in rows] == seen == list(range(10))
+    assert all(r["baseline"] == filters._digest(base) for r in rows)
+    assert log.seed == 0

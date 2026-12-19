@@ -58,3 +58,11 @@ def test_hover_formatting_preserves_numeric_metadata():
     trace, = format_figure(fig).data
     assert list(trace.customdata[0]) == [12345, 0.0001, "1.2345e+04", "1e-04"]
     assert trace.hovertemplate == "%{customdata[2]} · %{customdata[3]}"
+
+
+def test_adjusted_scores():
+    from experiment_runner.plotting import adjusted_scores
+
+    assert adjusted_scores([.5, .75], [.25, .125]) == [.5, .625]
+    assert adjusted_scores([.5, .75], [None, .125]) == [None, None]
+    assert adjusted_scores([.5, None, .75], [.25, .125, None]) == [.5, None, None]

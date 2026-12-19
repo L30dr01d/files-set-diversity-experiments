@@ -149,7 +149,8 @@ def test_panhard_fit_includes_residual():
     fig = build_figure(
         exp, {("a", "first-measure"): {"steps": [step], "stop_count": 2}}
     )
-    lo, hi = fig.layout.yaxis.range
+    assert fig.layout.yaxis.range == (0, 1)
+    lo, hi = fig.layout.updatemenus[0].buttons[0].args[0]["yaxis.range"]
     assert lo < 0.2 and 0.5 < hi < 0.7
     assert [(s.name, s.x0) for s in fig.layout.shapes] == [("Maximum Panhard + residual", 2)]
 

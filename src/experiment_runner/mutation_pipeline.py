@@ -11,7 +11,7 @@ from time import monotonic_ns
 
 from .config import Experiment
 from .mutation_build import REVISION, _digest as file_digest, build_baseline, prepare
-from .mutation_filters import FILTERS, _digest, _hashes, baseline, filter_row, gather, select
+from .mutation_filters import FILTERS, SEEDS, _digest, _hashes, baseline, filter_runs, gather
 from .mutation_log import MutationLog
 from .mutation_observations import observe, reasons
 from .paths import dataset_dir
@@ -135,7 +135,11 @@ def aggregate(work: Path, log: MutationLog) -> dict:
     if set(paths) != set(directory.rglob("*.json")):
         raise ValueError("expected exactly 100 mutation jobs")
     digest = _digest(manifest)
-    members = [set(sets["members"][key]) for key in ("original", *FILTERS)]
+    groups = sets["members"]
+    if any(len(groups[name]) != len(SEEDS) for name in FILTERS):
+        raise ValueError("incomplete mutation selections")
+    members = [set(groups["original"])]
+    members.extend(set(files) for name in FILTERS for files in groups[name])
     detected = [0] * len(members)
     counts = Counter()
     all_design_timeouts = 0
@@ -150,9 +154,14 @@ def aggregate(work: Path, log: MutationLog) -> dict:
         for diff in changed.values():
             counts.update(diff)
         _count_detections(detected, members, changed)
-    files = list(map(len, members))
+
+    def by_filter(values):
+        return [values[:1]] + [values[i:i + len(SEEDS)] for i in range(1, len(values), len(SEEDS))]
+
+    files = by_filter(list(map(len, members)))
+    detected = by_filter(detected)
     log.event("totals", labels=LABELS, files=files, detected=detected, reasons=counts,
-              total=files[0] * SAMPLE_SIZE, all_design_timeouts=all_design_timeouts,
+              total=len(members[0]) * SAMPLE_SIZE, all_design_timeouts=all_design_timeouts,
               mutants=SAMPLE_SIZE)
     return dict(labels=list(LABELS), files=files, detected=detected,
                 sampled=[row["normalized_id"] for row in manifest["mutants"]])
@@ -173,11 +182,16 @@ def _run(name, job, work, paths, context, log):
         for path in paths:
             shutil.copyfile(path, designs / path.name)
     if name == "filter":
-        return filter_row(job, base, select(job, base, work, log))
+        return filter_runs(job, base, work, log)
     if name == "gather":
-        rows = [json.loads(path.read_text()) for path in (work / "filters").rglob("*.json")]
+        rows = []
+        for path in (work / "filters").rglob("*.json"):
+            runs = json.loads(path.read_text())
+            if not isinstance(runs, list) or not runs or any(r.get("name") != path.stem for r in runs):
+                raise ValueError(f"invalid filter artifact {path.name}")
+            rows.extend(runs)
         members = gather(base, rows, work, log)
-        log.event("subsets", sizes={k: len(v) for k, v in members.items()})
+        log.event("subsets", sizes={k: list(map(len, members[k])) for k in FILTERS})
         return dict(members=members, observations=base["observations"], hashes=base["hashes"],
                     context=context, baseline_sha256=_digest(base))
     if name == "prepare":

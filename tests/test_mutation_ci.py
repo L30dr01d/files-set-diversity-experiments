@@ -74,7 +74,7 @@ def test_matrix_and_disabled_campaign(tmp_path, capsys):
 def test_full_aggregate_and_job_log(tmp_path, monkeypatch, capsys, hanging, retained):
     names = [str(i) for i in range(150)]
     normal = dict(returncode=1, ids=[], unknown=False, timeout=False, crash=False)
-    members = dict(zip(("original", *pipeline.FILTERS), [names] + [names[:75]] * 5))
+    members = dict(zip(("original", *pipeline.FILTERS), [names] + [[names[:75]] * 10] * 5))
     sets = dict(members=members, observations=dict.fromkeys(names, normal))
     manifest = dict(mutants=[dict(id=str(i), normalized_id=str(i)) for i in range(100)])
     monkeypatch.setattr(pipeline, "_inputs", lambda *_: (sets, manifest))
@@ -90,7 +90,7 @@ def test_full_aggregate_and_job_log(tmp_path, monkeypatch, capsys, hanging, reta
     log = MutationLog(tmp_path / "logs/aggregate.jsonl", "34_mutations", "aggregate", 0)
     with log.stage("aggregate"):
         result = pipeline.aggregate(tmp_path, log)
-    assert result["detected"] == [100] + [retained] * 5
+    assert result["detected"] == [[100]] + [[retained] * 10] * 5
     totals, = [r for r in map(json.loads, log.path.read_text().splitlines()) if r["event"] == "totals"]
     assert totals["all_design_timeouts"] == hanging
     assert totals["total"] == 15000
@@ -109,5 +109,5 @@ def test_campaign_smoke(tmp_path, monkeypatch):
         shutil.copyfile(path, fixture / path.name)
     exp = Experiment("small", "mutations", "Smoke", ("small",), ())
     payload = run_mutations(exp, tmp_path / "work", root=tmp_path)
-    assert payload["files"][0] == 4 and len(payload["sampled"]) == 100
+    assert payload["files"][0] == [4] and len(payload["sampled"]) == 100
     assert payload["labels"] == list(pipeline.LABELS)
