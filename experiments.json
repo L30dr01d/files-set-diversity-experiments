@@ -380,7 +380,7 @@
         "004_similar_sv_subjective_50",
         "020_similar_sv_cut_from_004_10",
         "021_duplicates_sv_5x2_cut_from_004_10",
-        "073_sv-test_cut_first_150",
+        "073_sv-test_cut_first_100",
         "009_random_sv_150",
         "011_duplicates_sv_75x2_150",
         "074_random_otk_50"
@@ -407,7 +407,7 @@
         "004_similar_sv_subjective_50",
         "020_similar_sv_cut_from_004_10",
         "021_duplicates_sv_5x2_cut_from_004_10",
-        "073_sv-test_cut_first_150",
+        "073_sv-test_cut_first_100",
         "009_random_sv_150",
         "011_duplicates_sv_75x2_150",
         "074_random_otk_50"
@@ -480,14 +480,14 @@
       "tools": []
     },
     {
-      "id": "26_150_sv-tests_coverage_wih_filter_panhard_dpi",
+      "id": "26_100_sv-tests_coverage_wih_filter_panhard_dpi",
       "type": "coverage_with_filter_panhard",
       "options": {
         "ranking": "dpi"
       },
-      "title": "Coverage for sv-tests 150, filtered by Panhard DPI",
+      "title": "Coverage for sv-tests 100, filtered by Panhard DPI",
       "datasets": [
-        "073_sv-test_cut_first_150"
+        "073_sv-test_cut_first_100"
       ],
       "tools": []
     },
@@ -516,14 +516,14 @@
       "tools": []
     },
     {
-      "id": "26_150_sv-tests_coverage_wih_filter_panhard_rni",
+      "id": "26_100_sv-tests_coverage_wih_filter_panhard_rni",
       "type": "coverage_with_filter_panhard",
       "options": {
         "ranking": "rni"
       },
-      "title": "Coverage for sv-tests 150 filtered by Panhard RNI",
+      "title": "Coverage for sv-tests 100 filtered by Panhard RNI",
       "datasets": [
-        "073_sv-test_cut_first_150"
+        "073_sv-test_cut_first_100"
       ],
       "tools": []
     },
@@ -571,7 +571,7 @@
       "title": "Diversity during pure random filtration",
       "datasets": [
         "001_random_sv_50",
-        "073_sv-test_cut_first_150",
+        "073_sv-test_cut_first_100",
         "074_random_otk_50"
       ],
       "tools": [
@@ -591,7 +591,7 @@
       "title": "Analyzer coverage during pure random filtration",
       "datasets": [
         "001_random_sv_50",
-        "073_sv-test_cut_first_150",
+        "073_sv-test_cut_first_100",
         "074_random_otk_50"
       ],
       "tools": []
