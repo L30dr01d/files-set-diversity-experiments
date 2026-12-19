@@ -176,7 +176,7 @@ def test_score_seed_jobs_aggregate_without_overwriting_other_draws(tmp_path, mon
     exp = next(e for e in load_experiments(Path("experiments.json")) if e.type == "score_for_pure_random")
     exp = replace(exp, datasets=("suite",), options={"seed": -2})
     jobs = list(ci_measurements(exp))
-    rows = matrix_payload([exp])["include"]
+    rows = matrix_payload([replace(exp, parallelize=True)])["include"]
     assert [job.seed for job in jobs] == list(range(-2, 8))
     assert len({row["id"] for row in rows}) == 10
     folder = tmp_path / "datasets/suite"
@@ -198,6 +198,14 @@ def test_score_seed_jobs_aggregate_without_overwriting_other_draws(tmp_path, mon
     assert measured == [-1, -2]
     for data in collect_cells(exp, tmp_path).values():
         assert [r["seed"] for r in data["runs"]] == [-2, -1]
+
+    from experiment_runner import cli
+
+    measured.clear()
+    monkeypatch.setattr(cli, "load_config", lambda root: [exp])
+    for _ in range(2):
+        assert cli.main(["worker", exp.id, "--results-dir", str(tmp_path / "grouped")], root=tmp_path) == 0
+    assert measured == list(range(-2, 8))
 
 
 def test_remeasured_seed_keeps_one_draw_when_only_runtime_varies():

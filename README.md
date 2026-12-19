@@ -52,11 +52,13 @@ Experiment 31 also marks the first decrease in each of Panhard and Levassor and 
 
 Assign each ordinary experiment ID to one group in `.github/workflows/experiments.yml`. Each group calls `run-experiments.yml` with its own JSON list. SpreadEm checks each expanded matrix against the 256-job limit. To add a group, add another call and include its job and planning output in the gallery dependencies and condition. Disabled experiments stay in the lists and generate zero CI jobs.
 
-Ordinary score jobs run one dataset and scoring tool. Filter-score jobs run one dataset with all scorers. CI schedules each pure-random score seed independently so its full removal sequence can finish in one job. Timing runs Panhard and FAST independently per dataset. Coverage and issue experiments run as whole experiments. The gallery collects all completed artifacts and shows gaps for missing measurements.
+By default, CI runs all calculations for an experiment sequentially in one job and uploads one artifact with all JSON records and a combined HTML preview. Set `"parallelize": true` on an experiment in `experiments.json` to split its calculations across jobs. Omitting the flag or setting it to `false` keeps them together. Mutations use their own workflow.
+
+With parallelization enabled, ordinary score jobs run one dataset and scoring tool. Filter-score jobs run one dataset with all scorers. CI schedules each pure-random score seed independently so its full removal sequence can finish in one job. Timing runs Panhard and FAST independently per dataset. Coverage and issue experiments run as whole experiments. The gallery collects all completed artifacts and shows gaps for missing measurements.
 
 ```bash
 uv run python -m experiment_runner matrix --ids '["00_algo_similar_vs_diverse"]'
-uv run python -m experiment_runner worker 00_algo_similar_vs_diverse.1 --results-dir results
+uv run python -m experiment_runner worker 00_algo_similar_vs_diverse --results-dir results
 uv run python -m experiment_runner aggregate --results-dir results --output-dir output
 ```
 

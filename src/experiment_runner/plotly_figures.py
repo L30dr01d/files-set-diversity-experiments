@@ -474,9 +474,13 @@ def _layout(exp, panels, stops, peaks, decreases, missing, partial):
 
 def render_job_preview(experiment, job, results_dir: Path):
     results = collect_cells(experiment, results_dir)
-    assigned = {cell: for_seed(results[cell], job.seed) for cell in job.cells()}
+    if job is None:
+        preview_id, assigned = experiment.id, results
+    else:
+        preview_id = job.id
+        assigned = {cell: for_seed(results[cell], job.seed) for cell in job.cells()}
     build_figure(experiment, assigned).write_html(
-        results_dir / f"{job.id}.html", include_plotlyjs=True, post_script=ZOOM_TICKS, auto_open=False
+        results_dir / f"{preview_id}.html", include_plotlyjs=True, post_script=ZOOM_TICKS, auto_open=False
     )
 
 

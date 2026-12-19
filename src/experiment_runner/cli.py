@@ -65,12 +65,15 @@ def matrix_payload(experiments: Sequence[Experiment], ids=None) -> dict:
         if exp_id not in by_id:
             raise ConfigError(f"unknown experiment: {exp_id}")
         exp = by_id[exp_id]
-        if exp.disable_reason is None:
-            for job in ci_measurements(exp):
-                row = dict(id=job.id, experiment_id=exp.id, type=exp.type)
-                if exp.type == TIMING_TYPE:
-                    row["timing_tool"] = job.columns[0]
-                rows.append(row)
+        if exp.disable_reason is not None or exp.type == "mutations":
+            continue
+        jobs = ci_measurements(exp) if exp.parallelize else (None,)
+        for job in jobs:
+            row = dict(id=exp.id if job is None else job.id, experiment_id=exp.id, type=exp.type)
+            if exp.type == TIMING_TYPE:
+                # A grouped timing worker also needs the FAST analyzer dependencies.
+                row["timing_tool"] = "fast" if job is None else job.columns[0]
+            rows.append(row)
     return build_matrix(rows)
 
 
@@ -106,6 +109,11 @@ def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
             exp_id = args.job_id.partition(".")[0]
             exp = next((e for e in experiments if e.id == exp_id and not e.disable_reason), None)
             if exp is not None and exp.type != "mutations":
+                if args.job_id == exp.id and not exp.parallelize:
+                    for job in measurements(exp):
+                        run_worker(exp, job, root, args.results_dir)
+                    render_job_preview(exp, None, args.results_dir)
+                    return 0
                 jobs = ci_measurements(exp) if ".seed-" in args.job_id else measurements(exp)
                 for job in jobs:
                     if job.id == args.job_id:

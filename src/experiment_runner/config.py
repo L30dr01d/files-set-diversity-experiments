@@ -48,6 +48,7 @@ class Experiment:
     tools: tuple[str, ...]
     disable_reason: str | None = None
     options: dict = field(default_factory=dict)
+    parallelize: bool = False
 
 
 def random_seeds(experiment: Experiment) -> range:
@@ -103,6 +104,9 @@ def parse_config(payload: dict) -> list[Experiment]:
             raise ConfigError(f"unknown type: {exp_type}")
         if not re.fullmatch(r"[A-Za-z0-9_-]+", exp_id):
             raise ConfigError(f"invalid experiment id: {exp_id}")
+        parallelize = raw.get("parallelize", False)
+        if not isinstance(parallelize, bool):
+            raise ConfigError(f"{exp_id}: parallelize must be a boolean")
         options = raw.get("options", {})
         if not isinstance(options, dict):
             raise ConfigError("options must be an object")
@@ -129,6 +133,7 @@ def parse_config(payload: dict) -> list[Experiment]:
                 id=exp_id,
                 type=exp_type,
                 options=options.copy(),
+                parallelize=parallelize,
                 title=_require_nonempty_str(raw.get("title"), "title"),
                 datasets=datasets,
                 tools=tools,

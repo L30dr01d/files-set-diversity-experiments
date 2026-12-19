@@ -9,12 +9,12 @@ from experiment_runner.config import Experiment
 def test_matrix_payload_is_include_of_ids():
     experiments = [
         Experiment("a", "score_per_measure", "t", ("d",), ("m",)),
-        Experiment("b", "score_per_measure", "t", ("d",), ("m",)),
+        Experiment("b", "score_per_measure", "t", ("d",), ("m",), parallelize=False),
     ]
     assert matrix_payload(experiments) == {
         "include": [
-            {"id": "a.1", "experiment_id": "a", "type": "score_per_measure"},
-            {"id": "b.1", "experiment_id": "b", "type": "score_per_measure"},
+            {"id": "a", "experiment_id": "a", "type": "score_per_measure"},
+            {"id": "b", "experiment_id": "b", "type": "score_per_measure"},
         ]
     }
 
@@ -45,7 +45,7 @@ def test_matrix_cli_prints_include(tmp_path: Path, capsys):
     _layout(tmp_path)
     assert main(["matrix"], root=tmp_path) == 0
     payload = json.loads(capsys.readouterr().out)
-    assert payload == {"include": [{"id": "ex1.1", "experiment_id": "ex1", "type": "score_per_measure"}]}
+    assert payload == {"include": [{"id": "ex1", "experiment_id": "ex1", "type": "score_per_measure"}]}
 
 
 def test_run_unknown_id_exits_one(tmp_path: Path, capsys):
@@ -112,3 +112,19 @@ def test_matrix_rejects_invalid_disable_reasons(tmp_path, capsys):
         config.write_text(json.dumps(payload))
         assert main(["matrix"], root=tmp_path) == 1
         assert "disable_reason" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("fields, expected", [({}, False), ({"parallelize": False}, False), ({"parallelize": True}, True)])
+def test_parallelize_config(tmp_path, fields, expected):
+    from experiment_runner.config import ConfigError, parse_config
+
+    _layout(tmp_path)
+    payload = json.loads((tmp_path / "experiments.json").read_text())
+    raw = payload["experiments"][0]
+    raw.update(fields)
+    exp, = parse_config(payload)
+    assert exp.parallelize is expected
+    for invalid in (None, 1, "true"):
+        raw["parallelize"] = invalid
+        with pytest.raises(ConfigError, match="parallelize"):
+            parse_config(payload)
