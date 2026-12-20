@@ -45,9 +45,11 @@ def test_workflow_uses_verified_latest_stable_action_releases():
 
 def test_workflow_builds_gallery_after_matrix_success():
     site = TEXT.split("\n  site:\n")[1].split("\n  deploy:\n")[0]
-    assert "needs: [group-a, group-b, group-c, mutations]" in site
+    assert "needs: [group-a, group-b, group-c, mutations, t5]" in site
     job_if = next(line.strip() for line in site.splitlines() if line.strip().startswith("if:"))
     assert "!cancelled()" in job_if
+    assert "needs.t5" not in job_if
+    assert "needs.mutations.result == 'success'" in job_if
     assert all(f"needs.group-{x}.outputs.planned == 'true'" in job_if for x in "abc")
     assert "--output-dir site/public/plots" in site
     assert "run-id:" not in site
@@ -117,4 +119,6 @@ def test_all_configured_ids_assigned_exactly_once():
     ids = [item for group in lists for item in json.loads(group)]
     configured = json.loads((ROOT / "experiments.json").read_text())["experiments"]
     assert [e["id"] for e in configured if e["type"] == "mutations"] == ["34_mutations"]
-    assert sorted(ids) == sorted(e["id"] for e in configured if e["type"] != "mutations")
+    assert sorted(ids) == sorted(
+        e["id"] for e in configured if e["type"] not in {"mutations", "t5_classification"}
+    )

@@ -13,7 +13,7 @@ const base = import.meta.env.BASE_URL;
       <img src={`${base}assets/panhard-icon.svg`} alt="" width="600" height="400" />
       <h1>Text Set Diversity Experiments</h1>
     </div>
-    <p>Latest results of {experiments.length} {experiments.length === 1 ? 'experiment' : 'experiments'}. Select a plot to view it and download the original files.</p>
+    <p>Latest results of {experiments.length} {experiments.length === 1 ? 'experiment' : 'experiments'}. Select an experiment to view its results.</p>
   </header>
   {groups.length > 0 && <div role="tablist" aria-label="Experiment type">
     {groups.map(([type], i) => <button type="button" role="tab" data-type={type} id={`tab-${i}`}
@@ -23,11 +23,13 @@ const base = import.meta.env.BASE_URL;
   </div>}
   {groups.map(([, entries], i) => <section role="tabpanel" id={`panel-${i}`} aria-labelledby={`tab-${i}`} hidden={i !== 0}>
     <div class="experiment-grid">
-    {entries.map(({ id, title, hasHtml, hasSvg, disable_reason, options }) => (
+    {entries.map(({ id, title, hasHtml, hasSvg, disable_reason, options, type }) => (
       <a class="experiment-card" href={`${base}experiments/${id}/`}>
         <article>
           {disable_reason
             ? <p class="preview-placeholder">{disable_reason}</p>
+            : type === 't5_classification'
+            ? <p class="preview-placeholder">Results table</p>
             : hasSvg
             ? <img src={`${base}plots/${id}.svg`} alt={`Plot: ${title}`} loading="lazy" />
             : hasHtml

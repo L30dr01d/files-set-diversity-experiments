@@ -67,6 +67,7 @@ test('Astro builds an SVG gallery, full plot pages, and downloads at root and re
           assert.deepEqual(original, ext === 'png' ? png : Buffer.from(svg));
         }
         assert.equal(elements(detail, 'img').length, 1);
+        assert.ok(elements(detail, 'script').some(script => script.type === 'module'));
         assert.deepEqual(elements(detail, 'button').filter(button => 'data-zoom' in button || 'data-fit' in button).map(button => button['aria-label']), ['Fit image']);
         const sliders = elements(detail, 'input').filter(input => 'data-zoom' in input);
         assert.deepEqual(sliders.map(({ type, min, max, value, 'aria-orientation': orientation }) =>
@@ -169,6 +170,52 @@ test('Astro builds an SVG gallery, full plot pages, and downloads at root and re
     const unsafe = build('/');
     assert.notEqual(unsafe.status, 0);
     assert.match(unsafe.stdout + unsafe.stderr, /Invalid experiment id/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('Table pages use a raw HTML frame and keep disabled reasons at both base paths', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'table-gallery-build-'));
+  try {
+    await cp(join(site, 'src'), join(root, 'src'), { recursive: true });
+    for (const file of ['package.json', 'astro.config.mjs']) await cp(join(site, file), join(root, file));
+    await symlink(join(site, 'node_modules'), join(root, 'node_modules'), 'dir');
+    await mkdir(join(root, 'public', 'plots'), { recursive: true });
+    const metadata = join(root, 'experiments.json');
+    const active = { id: 'classification', title: 't5 classification', type: 't5_classification' };
+    const disabled = { ...active, id: 'paused', disable_reason: 'Awaiting four trials <&>' };
+    await writeFile(metadata, JSON.stringify({ experiments: [active, disabled] }));
+    for (const { id } of [active, disabled]) {
+      await writeFile(join(root, 'public', 'plots', `${id}.html`), '<!doctype html><table></table>');
+    }
+    for (const base of ['/', '/ci-experiments/']) {
+      const result = spawnSync(process.execPath, [join(site, 'node_modules', 'astro', 'bin', 'astro.mjs'), 'build'], {
+        cwd: root,
+        env: { ...process.env, ASTRO_TELEMETRY_DISABLED: '1', EXPERIMENTS_FILE: metadata, BASE_PATH: base, SITE_URL: 'https://example.github.io' },
+        encoding: 'utf8',
+        timeout: 120_000,
+      });
+      assert.equal(result.status, 0, result.stdout + result.stderr);
+      const index = await readFile(join(root, 'dist', 'index.html'), 'utf8');
+      assert.match(index, />Results table</);
+      for (const entry of [active, disabled]) {
+        const detail = await readFile(join(root, 'dist', 'experiments', entry.id, 'index.html'), 'utf8');
+        assert.ok(elements(detail, 'a').some(a => a.href === `${base}?type=t5_classification`));
+        assert.doesNotMatch(detail, /data-export|data-zoom|data-fit|Download plot/);
+        assert.equal(elements(detail, 'script').length, 0);
+        const frames = elements(detail, 'iframe');
+        if (entry.disable_reason) {
+          assert.match(detail, /Awaiting four trials &lt;&amp;&gt;/);
+          assert.equal(frames.length, 0);
+        } else {
+          assert.equal(frames.length, 1);
+          assert.equal(frames[0].src, `${base}plots/classification.html`);
+          assert.equal(frames[0].title, active.title);
+          assert.ok(!('data-figure-id' in frames[0]));
+        }
+      }
+    }
   } finally {
     await rm(root, { recursive: true, force: true });
   }

@@ -22,6 +22,7 @@ def test_known_experiment_types():
     assert KNOWN_TYPES == frozenset(
         {
             "mutations",
+            "t5_classification",
             "score_per_measure",
             "measure_per_set",
             "score_for_fastr",

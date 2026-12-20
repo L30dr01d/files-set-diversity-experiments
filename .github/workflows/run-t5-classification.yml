@@ -1,0 +1,105 @@
+name: Run t5 classification
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.14"
+      - uses: astral-sh/setup-uv@v10.3.2
+      - id: matrix
+        run: |
+          matrix=$(uv run --locked python -m experiment_runner t5-matrix 35_t5_classification --with-pilot)
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  prepare:
+    needs: plan
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.14"
+      - uses: astral-sh/setup-uv@v10.3.2
+      - name: Check native fixtures with GCC
+        run: |
+          g++ --version
+          uv run --locked pytest -q tests/test_t5_native.py tests/test_t5_trial.py
+      - name: Cache the original t5 ZIP
+        id: t5-zip
+        uses: actions/cache@v6.1.0
+        with:
+          key: t5-zip-183f68b1626feec47653fda7391cfbf21e0e0ded
+          path: ${{ runner.temp }}/t5/t5.zip
+      - name: Verify the original archive and freeze partitions
+        env:
+          CACHE_HIT: ${{ steps.t5-zip.outputs.cache-hit }}
+          SOURCE: ${{ vars.T5_ARCHIVE_URL || 'https://web.archive.org/web/20220120173612id_/http://roussev.net/t5/t5-corpus.zip' }}
+        run: |
+          if [[ "$CACHE_HIT" == true ]]; then
+            SOURCE="$RUNNER_TEMP/t5/t5.zip"
+          elif [[ "$SOURCE" != https://* ]]; then
+            echo "T5_ARCHIVE_URL must use HTTPS" >&2
+            exit 1
+          fi
+          uv run --locked python -m experiment_runner t5-prepare 35_t5_classification \
+            --source "$SOURCE" --work "$RUNNER_TEMP/t5"
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: t5-inputs
+          path: |
+            ${{ runner.temp }}/t5/t5.zip
+            ${{ runner.temp }}/t5/manifests/*.json
+          compression-level: 0
+          retention-days: 1
+          overwrite: true
+          if-no-files-found: error
+
+  trial:
+    name: ${{ matrix.mode }} / ${{ matrix.method }} / seed ${{ matrix.seed }}
+    needs: [plan, prepare]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.14"
+      - uses: astral-sh/setup-uv@v10.3.2
+      - run: |
+          uname -a
+          lscpu
+          g++ --version
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: t5-inputs
+          path: ${{ runner.temp }}/t5
+      - run: |
+          bash tools/monitor-resources.sh uv run --locked python -m experiment_runner t5-trial 35_t5_classification ${{ matrix.mode == 'pilot' && '--pilot' || '' }} \
+            --method "${{ matrix.method }}" --seed "${{ matrix.seed }}" \
+            --work "$RUNNER_TEMP/t5" --results-dir results
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          # Only full trials belong in the gallery's cells-* download.
+          name: ${{ matrix.mode == 'pilot' && 'pilot' || 'cells' }}-35_t5_classification-${{ matrix.method }}-${{ matrix.seed }}
+          path: results/**/*.json
+          overwrite: true
+          if-no-files-found: error

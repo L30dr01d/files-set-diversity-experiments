@@ -81,9 +81,12 @@ jobs:
   mutations:
     uses: ./.github/workflows/run-mutations.yml
 
+  t5:
+    uses: ./.github/workflows/run-t5-classification.yml
+
   site:
     name: Build gallery
-    needs: [group-a, group-b, group-c, mutations]
+    needs: [group-a, group-b, group-c, mutations, t5]
     if: ${{ !cancelled() && needs.group-a.outputs.planned == 'true' && needs.group-b.outputs.planned == 'true' && needs.group-c.outputs.planned == 'true' && needs.mutations.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:

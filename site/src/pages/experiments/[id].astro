@@ -1,5 +1,6 @@
 ---
 import Layout from '../../layouts/Layout.astro';
+import PlotViewerScript from '../../components/PlotViewerScript.astro';
 import DownloadIcon from '../../components/DownloadIcon.astro';
 import { loadExperiments } from '../../data/experiments';
 import type { Experiment } from '../../data/experiments';
@@ -13,14 +14,15 @@ export function getStaticPaths() {
 
 interface Props { experiment: Experiment }
 const { experiment: { id, title, type, hasHtml, hasSvg, hasPng, disable_reason } } = Astro.props;
+const isTable = type === "t5_classification";
 const base = import.meta.env.BASE_URL;
 ---
 
-<Layout title={title} viewer>
+<Layout title={title} viewer={!isTable}>
   <header>
     <a class="back-link" href={`${base}?type=${encodeURIComponent(type)}`}>← Experiments</a>
     <h1>{title}</h1>
-    {hasHtml && !disable_reason ? <nav aria-label="Download plot">
+    {!isTable && (hasHtml && !disable_reason ? <nav aria-label="Download plot">
       <a href={`${base}plots/${id}.html`}>Open raw</a>
       {(['png', 'svg'] as const).map(format => <button type="button" data-export={format} disabled aria-label={`Download ${format.toUpperCase()}`}><DownloadIcon /> {format.toUpperCase()}</button>)}
       <output data-export-error aria-live="polite"></output>
@@ -31,9 +33,13 @@ const base = import.meta.env.BASE_URL;
       {!disable_reason && hasSvg
         ? <a href={`${base}plots/${id}.svg`} download={`${id}.svg`} role="button" aria-label="Download SVG"><DownloadIcon /> SVG</a>
         : <button disabled title={disable_reason ?? "SVG file was not found"} aria-label="Download SVG"><DownloadIcon /> SVG</button>}
-    </nav>}
+    </nav>)}
   </header>
-  <figure class:list={['plot', !disable_reason && (hasHtml || hasSvg) && 'zoomable-plot']}>
+  {isTable ? (
+    disable_reason ? <p>{disable_reason}</p> :
+    hasHtml ? <iframe class="results-table" title={title} src={`${base}plots/${id}.html`} /> :
+    <p>Results table unavailable.</p>
+  ) : <figure class:list={['plot', !disable_reason && (hasHtml || hasSvg) && 'zoomable-plot']}>
     {disable_reason
       ? <p>{disable_reason}</p>
       : hasHtml || hasSvg
@@ -52,10 +58,18 @@ const base = import.meta.env.BASE_URL;
           </div>
         </>
       : <p>Plot .svg was not found.</p>}
-  </figure>
+  </figure>}
+  {!isTable && <PlotViewerScript />}
 </Layout>
 
 <style>
+  .results-table {
+    display: block;
+    width: 100%;
+    height: clamp(24rem, 75vh, 60rem);
+    border: 0;
+  }
+
   .zoomable-plot {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: minmax(0, 1fr);
@@ -143,148 +157,3 @@ const base = import.meta.env.BASE_URL;
   .zoomable-plot[data-zoomed] .plot-scroll img { cursor: grab; user-select: none; }
   .zoomable-plot[data-zoomed] .plot-scroll[data-dragging] { cursor: grabbing; }
 </style>
-
-<script>
-  const frame = document.querySelector<HTMLIFrameElement>('iframe[data-figure-id]');
-  if (frame) {
-    type FigureWindow = Window & {
-      Plotly?: { downloadImage: (plot: Element, options: {format: string, filename: string}) => Promise<void> }
-    };
-    const buttons = document.querySelectorAll<HTMLButtonElement>('[data-export]');
-    const plot = () => frame.contentDocument?.querySelector('.js-plotly-plot');
-    const ready = () => {
-      for (const button of buttons) button.disabled = !plot();
-    };
-    frame.addEventListener('load', ready);
-    ready();
-    for (const button of buttons) button.addEventListener('click', async () => {
-      const chart = plot();
-      const api = (frame.contentWindow as FigureWindow)?.Plotly;
-      if (!chart || !api) return;
-      const status = document.querySelector<HTMLOutputElement>('[data-export-error]')!;
-      status.textContent = '';
-      button.disabled = true;
-      try {
-        await api.downloadImage(chart, {format: button.dataset.export!, filename: frame.dataset.figureId!});
-      } catch {
-        status.textContent = 'Export failed. Please try again.';
-      } finally {
-        ready();
-      }
-    });
-  }
-
-  const plot = document.querySelector<HTMLElement>('.zoomable-plot');
-  const viewport = plot?.querySelector<HTMLElement>('.plot-scroll');
-  const image = viewport?.querySelector('img');
-  const zoomSlider = plot?.querySelector<HTMLInputElement>('[data-zoom]');
-  const fit = plot?.querySelector<HTMLButtonElement>('[data-fit]');
-  const zoomLevel = plot?.querySelector('output');
-
-  if (plot && viewport && (image || frame) && zoomSlider && fit && zoomLevel) {
-    let zoomPercent = 100;
-    let dimension: string | undefined;
-    const changeZoom = () => {
-      const width = image ? image.naturalWidth : Math.max(1100, viewport.offsetWidth);
-      let height = image ? image.naturalHeight : viewport.offsetHeight;
-      if (!width || !height) return;
-      if (frame) {
-        const doc = frame.contentDocument;
-        const graph = doc?.querySelector<HTMLElement & {layout?: {height?: number}}>('.js-plotly-plot');
-        if (!doc || !graph) return;
-        doc.documentElement.style.overflow = 'hidden';
-        doc.body.style.overflow = 'hidden';
-        doc.body.style.margin = '0';
-
-        // Start responsive plots at the available size, independent of the
-        // previous zoom and its scrollbars. Plotly can set a fixed CSS height
-        // even when layout.height is absent.
-        frame.style.width = width + 'px';
-        frame.style.height = height + 'px';
-        // During resize the previous responsive SVG can briefly overflow
-        // its container. Let Plotly shrink it to the new viewport.
-        const responsive = graph.offsetHeight === height && !graph.layout?.height;
-        height = responsive ? height : Math.max(doc.body.scrollHeight, graph.offsetTop + graph.scrollHeight);
-        if (!height) return;
-        frame.style.height = height + 'px';
-      }
-
-      // Determine the overflowing axis from the scrollbar-free box. Reserve
-      // its scrollbar before reading the other axis's available space.
-      const widthScale = viewport.offsetWidth / width;
-      const heightScale = viewport.offsetHeight / height;
-      const zoomed = dimension === 'width' ? widthScale > heightScale :
-        dimension === 'height' ? heightScale > widthScale : zoomPercent > 100;
-      plot.toggleAttribute('data-zoomed', zoomed);
-      viewport.style.overflowY = zoomed && dimension === 'width' ? 'scroll' : '';
-      viewport.style.overflowX = zoomed && dimension === 'height' ? 'scroll' : '';
-      const fitted = Math.min(widthScale, heightScale);
-      if (!fitted) return;
-      const scale = dimension === 'width' ? viewport.clientWidth / width :
-        dimension === 'height' ? viewport.clientHeight / height : fitted * zoomPercent / 100;
-      zoomPercent = Math.round(100 * scale / fitted);
-      const target = image ?? frame!.parentElement!;
-      target.style.width = Math.floor(width * scale) + 'px';
-      target.style.height = Math.floor(height * scale) + 'px';
-      if (frame) frame.style.transform = `scale(${scale})`;
-      if (!zoomed) viewport.scrollTo(0, 0);
-      zoomSlider.max = String(Math.max(500, zoomPercent));
-      zoomSlider.value = String(zoomPercent);
-      zoomLevel.value = zoomPercent + '%';
-      zoomSlider.setAttribute('aria-valuetext', zoomLevel.value);
-      fit.setAttribute('aria-disabled', String(zoomPercent === 100));
-    };
-    const graphResize = new ResizeObserver(() => requestAnimationFrame(changeZoom));
-    const observeGraph = () => {
-      graphResize.disconnect();
-      const graph = frame?.contentDocument?.querySelector('.js-plotly-plot');
-      if (graph) {
-        graphResize.observe(graph);
-        const svg = graph.querySelector('.svg-container');
-        if (svg) graphResize.observe(svg);
-      }
-      changeZoom();
-    };
-    frame?.addEventListener('load', observeGraph);
-    image?.addEventListener('load', changeZoom);
-    new ResizeObserver(changeZoom).observe(viewport, {box: 'border-box'});
-    zoomSlider.addEventListener('input', () => {
-      dimension = undefined;
-      zoomPercent = zoomSlider.valueAsNumber;
-      changeZoom();
-    });
-    fit.addEventListener('click', () => {
-      dimension = undefined;
-      zoomPercent = 100;
-      changeZoom();
-    });
-    for (const button of plot.querySelectorAll<HTMLButtonElement>('[data-dimension]')) {
-      button.addEventListener('click', () => {
-        dimension = button.dataset.dimension;
-        viewport.scrollTo(0, 0);
-        changeZoom();
-      });
-    }
-    observeGraph();
-
-    let drag: { id: number; x: number; y: number } | undefined;
-    image?.addEventListener('pointerdown', event => {
-      if (zoomPercent <= 100 || event.pointerType !== 'mouse' || event.button !== 0) return;
-      drag = {
-        id: event.pointerId,
-        x: event.clientX + viewport.scrollLeft,
-        y: event.clientY + viewport.scrollTop,
-      };
-      viewport.setPointerCapture(event.pointerId);
-      viewport.setAttribute('data-dragging', '');
-    });
-    viewport.addEventListener('pointermove', event => {
-      if (drag?.id !== event.pointerId) return;
-      viewport.scrollTo(drag.x - event.clientX, drag.y - event.clientY);
-    });
-    viewport.addEventListener('lostpointercapture', () => {
-      drag = undefined;
-      viewport.removeAttribute('data-dragging');
-    });
-  }
-</script>

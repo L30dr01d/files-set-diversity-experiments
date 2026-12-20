@@ -7,6 +7,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 TIMING_TYPE = "timing_panhard_vs_fast_adequate"
+T5_TYPE = "t5_classification"
+DEDICATED_TYPES = frozenset({"mutations", T5_TYPE})
 PANHARD_TYPES = frozenset({
     TIMING_TYPE, "score_for_panhard", "issues_after_filter_panhard", "coverage_with_filter_panhard",
 })
@@ -21,7 +23,7 @@ KNOWN_TYPES = frozenset(
     {
         *PANHARD_TYPES,
         *PURE_RANDOM_TYPES,
-        "mutations",
+        *DEDICATED_TYPES,
         "score_per_measure",
         "measure_per_set",
         "score_for_fastr",
@@ -126,6 +128,8 @@ def parse_config(payload: dict) -> list[Experiment]:
             raise ConfigError(f"{exp_id}: missing tools")
         if exp_type == TIMING_TYPE and tools:
             raise ConfigError(f"{exp_type} takes datasets and no tools")
+        if exp_type == T5_TYPE and (datasets != ("t5",) or tools):
+            raise ConfigError(f"{exp_type} requires dataset t5 and no tools")
         if (exp_type == "mutations" or exp_type.startswith("issues_after_filter_")) and (len(datasets) != 1 or tools):
             raise ConfigError(f"{exp_type} takes exactly one dataset and no tools")
         experiments.append(
@@ -152,7 +156,7 @@ def validate_paths(root: Path, experiments: Sequence[Experiment]) -> None:
             if Path(name).name != name or name in (".", ".."):
                 raise ConfigError(f"invalid dataset: {name}")
             path = root / "datasets" / name
-            if not path.is_dir():
+            if exp.type != T5_TYPE and not path.is_dir():
                 raise ConfigError(f"dataset directory missing: {name}")
             if exp.type == "mutations" and sum(p.is_file() for p in path.glob("*.sv")) < 2:
                 raise ConfigError(f"{name}: mutations requires at least two .sv files")

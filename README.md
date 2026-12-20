@@ -42,7 +42,7 @@ Coverage experiments require matching MC/DC-capable Clang and LLVM tools plus `j
 The measure plots use consistent colors for Panhard (blue), Levassor (orange), Levassor v3 (cyan), Levassor v4 (pink), Poisson (green), and NCD1 (red). Coverage plots use Icarus `C0` and Verilator `C1`. The shared-suite column in `coverage_with_filter_fast` uses purple.
 Spawned workers are capped at 4 GiB so a runaway score cannot take down the GitHub runner.
 
-Every experiment produces an interactive Plotly figure. **Fit to scale** is the default. Coverage and files-kept percentages use 0–100%. Normalized scores use 0–1, expanding when needed to include residuals and adjusted scores outside that interval. **Fit to data** adjusts each Y-axis to its observations. Each ordinary job artifact includes a self-contained HTML preview of its assigned measurements. Open `<job-id>.html` offline to inspect the job, including any gaps for failed measurements. The accompanying JSON records use the same record fields: `experiment`, `measurement`, `dataset`, `column`, and `payload`. The payload holds the measurements specific to that experiment type. The gallery aggregates only the JSON records to build the full experiment figure.
+The t5 classification experiment reports its results in a table. Other experiments produce interactive Plotly figures. **Fit to scale** is the default. Coverage and files-kept percentages use 0–100%. Normalized scores use 0–1, expanding when needed to include residuals and adjusted scores outside that interval. **Fit to data** adjusts each Y-axis to its observations. Each ordinary job artifact includes a self-contained HTML preview of its assigned measurements. Open `<job-id>.html` offline to inspect the job, including any gaps for failed measurements. The accompanying JSON records use the same record fields: `experiment`, `measurement`, `dataset`, `column`, and `payload`. The payload holds the measurements specific to that experiment type. The gallery aggregates only the JSON records to build each experiment’s figure or table.
 
 Wherever Panhard and residual appear together, two dashed lines show the residual and `Panhard + residual − initial residual`. The latter starts at the initial Panhard score. Experiment 31 computes it separately for each run before taking the minimum, median and maximum. Missing initial residuals exclude that run from the adjusted series.
 
@@ -54,7 +54,7 @@ Experiment 31 also marks the first decrease in each of Panhard and Levassor and 
 
 Assign each ordinary experiment ID to one group in `.github/workflows/experiments.yml`. Each group calls `run-experiments.yml` with its own JSON list. SpreadEm checks each expanded matrix against the 256-job limit. To add a group, add another call and include its job and planning output in the gallery dependencies and condition. Disabled experiments stay in the lists and generate zero CI jobs.
 
-By default, CI runs all calculations for an experiment sequentially in one job and uploads one artifact with all JSON records and a combined HTML preview. Set `"parallelize": true` on an experiment in `experiments.json` to split its calculations across jobs. Omitting the flag or setting it to `false` keeps them together. Mutations use their own workflow.
+By default, CI runs all calculations for an experiment sequentially in one job and uploads one artifact with all JSON records and a combined HTML preview. Set `"parallelize": true` on an experiment in `experiments.json` to split its calculations across jobs. Omitting the flag or setting it to `false` keeps them together. Mutations and t5 classification each use a dedicated workflow.
 
 With parallelization enabled, ordinary score jobs run one dataset and scoring tool. Filter-score jobs run one dataset with all scorers. CI schedules each pure-random score seed independently so its full removal sequence can finish in one job. Timing runs Panhard and FAST independently per dataset. Parallel FAST coverage (experiment 25) runs ten draw jobs and one adequacy job. Each draw uses the same files for both analyzers at each budget. The gallery combines available draws in numerical order and reports missing jobs. Local runs, other coverage types and issue experiments remain sequential. The gallery collects all completed artifacts and shows gaps for missing measurements.
 
@@ -107,6 +107,38 @@ jq -s 'map(select(.event=="comparison")) | sort_by(-.elapsed_ms) | .[:10] | .[] 
 jq 'select(.event=="peak") | [.job,.index,.count]' filter-*.jsonl
 jq 'select(.event=="comparison" and (.reasons|length)>0) | [.mutant,.file,.reasons]' execute-*.jsonl
 ```
+
+## t5 file classification
+
+The preparation job caches only `t5.zip` in GitHub Actions under `t5-zip-<SHA-1>`. On a cache miss it downloads the archive from the configured mirror or the Internet Archive. Every run verifies the checksum and class counts and regenerates the ten manifests, including on cache hits. If a restored ZIP fails verification, delete its entry under **Actions → Caches** and rerun preparation.
+
+Experiment `35_t5_classification` runs exhaustive 1-NN on the [original t5 ZIP capture](https://web.archive.org/web/20220120173612id_/http://roussev.net/t5/t5-corpus.zip). We verified the complete ZIP locally against the publisher’s SHA-1 and confirmed the file and class counts. Retrieval on GitHub-hosted runners and the four hosted seed-0 trials remain pending. A local ZIP or HTTPS mirror must match SHA-1 `183f68b1626feec47653fda7391cfbf21e0e0ded` and the expected 4,457 files and label counts. Keep corpus files outside the checkout and Pages.
+
+For a local pilot on Ubuntu 24.04 with GCC, libstdc++ and uv, run from the repository root. Replace the source with your local path or the capture URL.
+
+```bash
+(
+work=$(mktemp -d) || exit 1
+echo "Pilot directory: $work"
+runner=(uv run --locked --python 3.14 python -m experiment_runner)
+"${runner[@]}" t5-matrix 35_t5_classification --pilot || exit 1
+"${runner[@]}" t5-prepare 35_t5_classification --source /path/to/t5.zip --work "$work" || exit 1
+status=0
+for method in lzjd mlzjd1 mlzjd2 levassor; do
+  "${runner[@]}" t5-trial 35_t5_classification --pilot --method "$method" \
+    --seed 0 --work "$work" --results-dir "$work/results" || status=1
+done
+exit "$status"
+)
+```
+
+The replication assumes Python 3.14 shuffles of sorted relative POSIX paths with seeds 0–9. Each method uses the same first 450 queries, next 4,000 ordered references and seven unused files for each seed. We retain duplicates, skip stratification and count every query. The earliest reference wins a tie. MLZJD retains the empty prefix when trimming removes the whole phrase. Each trial prepares fresh features and evaluates 1,800,000 distances using the same available CPU allowance and read-only features.
+
+Every **Experiments** run and every direct **Run t5 classification** dispatch schedules four seed-0 pilots. The `35_t5_classification` entry in `experiments.json` controls the full experiment. With no `disable_reason`, CI schedules 40 additional trials across seeds 0–9 (44 jobs total). Set a nonempty `disable_reason` to run only the four pilots. Preview the combined matrix with `uv run python -m experiment_runner t5-matrix 35_t5_classification --with-pilot`.
+
+Pilots and full trials share one preparation job and the one-day `t5-inputs` artifact. Optionally set repository variable `T5_ARCHIVE_URL` to an HTTPS mirror. Both groups can start as soon as the inputs are ready. Each full seed-0 trial runs independently of its pilot. Check the job logs for machine and GCC versions, memory, disk, peak process RSS and separate preprocessing and classification times. Linux workers have a 4 GiB address space limit and each hosted trial job has six hours.
+
+Inspect pilot JSON in `pilot-35_t5_classification-<method>-0`. Only full `cells-35_t5_classification-<method>-<seed>` artifacts enter the gallery through **Experiments**. A direct dispatch does not deploy Pages. Missing full trials are listed in place of the summary table, and duplicate or inconsistent results invalidate the t5 report while other entries can still publish.
 
 ## Experiment gallery
 

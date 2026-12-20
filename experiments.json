@@ -640,6 +640,13 @@
         "009_random_sv_150"
       ],
       "tools": []
+    },
+    {
+      "id": "35_t5_classification",
+      "type": "t5_classification",
+      "title": "t5 file classification · 1-NN",
+      "datasets": ["t5"],
+      "tools": []
     }
   ]
 }

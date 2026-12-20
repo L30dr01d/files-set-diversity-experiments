@@ -7,7 +7,9 @@ from collections.abc import Sequence
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from experiment_runner.config import ConfigError, Experiment, REPEATED_RANDOM_TYPES, TIMING_TYPE, load_config
+from experiment_runner.config import (
+    DEDICATED_TYPES, REPEATED_RANDOM_TYPES, T5_TYPE, TIMING_TYPE, ConfigError, Experiment, load_config,
+)
 from experiment_runner.plotly_figures import render, render_job_preview
 from experiment_runner.measurements import ci_measurements, measurements
 from experiment_runner.results import cell_path, validate_payload, write_cell
@@ -66,7 +68,7 @@ def matrix_payload(experiments: Sequence[Experiment], ids=None) -> dict:
         if exp_id not in by_id:
             raise ConfigError(f"unknown experiment: {exp_id}")
         exp = by_id[exp_id]
-        if exp.disable_reason is not None or exp.type == "mutations":
+        if exp.disable_reason is not None or exp.type in DEDICATED_TYPES:
             continue
         jobs = ci_measurements(exp) if exp.parallelize else (None,)
         for job in jobs:
@@ -92,6 +94,22 @@ def _parser() -> argparse.ArgumentParser:
     stage.add_argument("stage", choices=MUTATION_STAGES)
     stage.add_argument("--work", type=Path, required=True)
     stage.add_argument("--job", default="")
+    t5_matrix = sub.add_parser("t5-matrix")
+    t5_matrix.add_argument("experiment_id")
+    t5_modes = t5_matrix.add_mutually_exclusive_group()
+    t5_modes.add_argument("--pilot", action="store_true", help="Only the four seed-0 pilots")
+    t5_modes.add_argument("--with-pilot", action="store_true", help="Always include pilots alongside enabled full trials")
+    t5_prepare = sub.add_parser("t5-prepare")
+    t5_prepare.add_argument("experiment_id")
+    t5_prepare.add_argument("--source", required=True)
+    t5_prepare.add_argument("--work", type=Path, required=True)
+    t5_trial = sub.add_parser("t5-trial")
+    t5_trial.add_argument("experiment_id")
+    t5_trial.add_argument("--method", required=True)
+    t5_trial.add_argument("--seed", type=int, required=True)
+    t5_trial.add_argument("--work", type=Path, required=True)
+    t5_trial.add_argument("--results-dir", type=Path, required=True)
+    t5_trial.add_argument("--pilot", action="store_true")
     worker = sub.add_parser("worker")
     worker.add_argument("job_id")
     worker.add_argument("--results-dir", type=Path, required=True)
@@ -109,7 +127,7 @@ def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
         if args.command == "worker":
             exp_id = args.job_id.partition(".")[0]
             exp = next((e for e in experiments if e.id == exp_id and not e.disable_reason), None)
-            if exp is not None and exp.type != "mutations":
+            if exp is not None and exp.type not in DEDICATED_TYPES:
                 if args.job_id == exp.id and not exp.parallelize:
                     for job in measurements(exp):
                         run_worker(exp, job, root, args.results_dir)
@@ -125,7 +143,13 @@ def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
             raise ConfigError(f"unknown measurement: {args.job_id}")
         if args.command == "aggregate":
             for exp in experiments:
-                if exp.disable_reason is None:
+                if exp.disable_reason is not None:
+                    continue
+                if exp.type == T5_TYPE:
+                    from experiment_runner.t5.report import render_table
+
+                    render_table(exp, args.results_dir, args.output_dir)
+                else:
                     render(exp, args.results_dir, args.output_dir)
             return 0
         if args.command == "matrix":
@@ -139,6 +163,10 @@ def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
         match = next((exp for exp in experiments if exp.id == args.experiment_id), None)
         if match is None:
             raise ConfigError(f"unknown id: {args.experiment_id}")
+        if args.command in ("t5-matrix", "t5-prepare", "t5-trial"):
+            from .t5.commands import execute
+
+            return execute(args, match, root)
         if args.command in ("mutation-stage", "mutation-matrix"):
             if match.type != "mutations":
                 raise ConfigError(f"{match.id} is not a mutations experiment")
@@ -155,6 +183,8 @@ def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
             run_mutations(match, work, root=root)
             render(match, work / "results", root / "output")
             return 0
+        if match.type == T5_TYPE:
+            raise ConfigError(f"{match.id} requires t5-trial")
         with TemporaryDirectory() as tmp:
             directory = root / "output" / "results" if match.type in REPEATED_RANDOM_TYPES else Path(tmp)
             for job in measurements(match):

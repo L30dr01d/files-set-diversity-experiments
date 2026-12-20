@@ -20,7 +20,7 @@ def test_site_requires_mutations():
     caller = (WORKFLOWS / "experiments.yml").read_text()
     assert "mutations:\n    uses: ./.github/workflows/run-mutations.yml" in caller
     site = caller.split("\n  site:\n")[1].split("\n  deploy:\n")[0]
-    assert "needs: [group-a, group-b, group-c, mutations]" in site
+    assert "needs: [group-a, group-b, group-c, mutations, t5]" in site
     condition = next(line for line in site.splitlines() if "if:" in line)
     assert "needs.mutations.result == 'success'" in condition
     assert all(f"needs.group-{x}.outputs.planned == 'true'" in condition for x in "abc")
