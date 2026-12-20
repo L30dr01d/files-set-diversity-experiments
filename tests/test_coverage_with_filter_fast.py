@@ -529,3 +529,42 @@ def test_adequacy_counts_use_goal_and_tool_specific_hits(tmp_path):
     )
     assert counts["verilator"]["line"] == [0] * 10
     assert ("verilator", "line") not in observed
+
+
+def test_fast_parts(tmp_path, monkeypatch):
+    from experiment_runner import coverage_with_filter_fast as fast
+
+    _write_two_sv_files(tmp_path)
+    reductions, reduce_fn = _budget_reduce()
+    sets, profiles = [], []
+
+    def run_set(tool, paths, directory, timeout):
+        sets.append((tool, paths))
+        return {"line": 50, "mcdc": 25}
+
+    def run_file(tool, source, directory):
+        profiles.append((tool, source))
+        hits = directory / "hits"
+        hits.write_text("L1\nM1\n")
+        return hits
+
+    monkeypatch.setattr(fast, "call_timed", lambda fn, args, **kw: fn(*args))
+
+    def run(part):
+        return fast.run_coverage_with_filter_fast(
+            _coverage_experiment(), tmp_path, output_dir=tmp_path, render=False,
+            part=part, run_set=run_set, run_file=run_file, reduce_fn=reduce_fn,
+            adequate_fn=lambda *_: [1],
+        )
+
+    draw = run("draw-1")
+    assert set(draw) == {"budgets", "dataset_size"}
+    assert [p for _, _, p in reductions] == [75, 50, 25]
+    assert len(sets) == 8 and not profiles
+    assert len(sets[0][1]) == 2
+    for a, b in zip(sets[::2], sets[1::2]):
+        assert a[0] != b[0] and a[1] == b[1]
+    result = run("adequacy")
+    assert set(result) == {"adequacy", "dataset_size"}
+    assert len(set(profiles)) == len(profiles) == 4 and len(sets) == 8
+    assert result["adequacy"]["both"]["joint"] == [1] * 10

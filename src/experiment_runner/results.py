@@ -189,18 +189,33 @@ def validate_payload(experiment, column, data):
                         or counts["files"] != step["remaining_count"] or counts["unique"] > counts["total"]):
                     raise ValueError("invalid issue counts")
     elif kind == "coverage_with_filter_fast":
-        from .coverage_with_filter_fast import BUDGET_PERCENTS, PLOT_ROWS
+        from .coverage_with_filter_fast import BUDGET_PERCENTS, FILTER_DRAWS, PLOT_ROWS
 
+        size = data["dataset_size"]
+        if type(size) is not int or size < 1:
+            raise ValueError("invalid dataset size")
+        whole = column == "coverage"
+        if not whole:
+            section = "adequacy" if column == "adequacy" else "budgets"
+            if set(data) != {"dataset_size", section}:
+                raise ValueError("unexpected FAST coverage section")
         for tool, _, _ in PLOT_ROWS:
-            for metric in ("line", "mcdc", "joint"):
-                for count in data["adequacy"][tool][metric]:
-                    if not 0 <= count <= data["dataset_size"]:
+            if whole or column == "adequacy":
+                for metric in ("line", "mcdc", "joint"):
+                    counts = data["adequacy"][tool][metric]
+                    if not whole and (not isinstance(counts, list) or len(counts) != FILTER_DRAWS):
+                        raise ValueError("incomplete adequacy results")
+                    if any(type(n) is not int or not 0 <= n <= size for n in counts):
                         raise ValueError("invalid adequacy count")
-            if tool != "both":
+            if column != "adequacy" and tool != "both":
                 for pct in BUDGET_PERCENTS:
-                    for draw in data["budgets"][tool][str(pct)]:
+                    samples = data["budgets"][tool][str(pct)]
+                    if not whole and (not isinstance(samples, list) or len(samples) != 1):
+                        raise ValueError("expected one budget sample")
+                    for draw in samples:
                         for metric in ("line", "mcdc"):
-                            float(draw[metric])
+                            if not math.isfinite(float(draw[metric])):
+                                raise ValueError("invalid coverage")
     else:
         runs = data["runs"] if kind == "score_for_random_filter" else [data]
         for run in runs:
@@ -222,14 +237,38 @@ def validate_payload(experiment, column, data):
                         score(step["measures"][column])
 
 
-def collect_cells(experiment: Experiment, directory: Path) -> dict:
+def _merge_fast_coverage(dataset, found):
+    from .coverage_with_filter_fast import ANALYZERS, BUDGET_PERCENTS, DRAW_PARTS
+
+    parts = {column: value for (ds, column), value in found.items() if ds == dataset and value is not None}
+    whole = parts.pop("coverage", None)
+    if not parts:
+        return whole
+    sizes = {part["dataset_size"] for part in parts.values()}
+    if len(sizes) != 1:
+        raise ValueError("inconsistent FAST dataset sizes")
+    draws = [parts[name]["budgets"] for name in DRAW_PARTS if name in parts]
+    result = dict(dataset_size=sizes.pop(), budgets={
+        tool: {str(p): [draw[tool][str(p)][0] for draw in draws] for p in BUDGET_PERCENTS}
+        for tool, _, _ in ANALYZERS
+    }, adequacy=parts.get("adequacy", {}).get("adequacy", {}))
+    missing = len(DRAW_PARTS) + 1 - len(parts)
+    if missing:
+        result["missing_jobs"] = missing
+    if whole is not None and whole != result:
+        raise ValueError("conflicting whole and split FAST coverage results")
+    return result
+
+
+def collect_cells(experiment: Experiment, directory: Path, *, job: Measurement | None = None) -> dict:
     jobs = measurements(experiment)
-    if experiment.type == "score_for_pure_random":
+    split_fast = experiment.type == "coverage_with_filter_fast" and experiment.parallelize
+    if experiment.type == "score_for_pure_random" or split_fast:
         jobs.extend(ci_measurements(experiment))
     expected = {}
-    for job in jobs:
-        for cell in job.cells():
-            expected.setdefault(cell, {})[job.id] = job
+    for measurement in jobs:
+        for cell in measurement.cells():
+            expected.setdefault(cell, {})[measurement.id] = measurement
     found = {}
     for path in sorted(directory.glob(f"**/{experiment.id}/*.json")):
         record = json.loads(path.read_text())
@@ -259,4 +298,8 @@ def collect_cells(experiment: Experiment, directory: Path) -> dict:
             elif key in found and value != found[key]:
                 raise ValueError(f"conflicting result for {key} in {path}")
             found[key] = value
+    if split_fast:
+        if job is not None:
+            return {key: found.get(key) for key in job.cells()}
+        return {(ds, "coverage"): _merge_fast_coverage(ds, found) for ds in experiment.datasets}
     return {key: found.get(key) for key in expected}

@@ -46,7 +46,7 @@ def compute_measurement(exp, dataset, columns, root, scratch):
 
         result = run_issues_after_filter_panhard(subset, root, output_dir=scratch)
     elif exp.type == "coverage_with_filter_fast":
-        result = run_coverage_with_filter_fast(subset, root, **options)
+        result = run_coverage_with_filter_fast(subset, root, part=column, **options)
     else:
         result = run_coverage_with_filter_panhard(subset, root, ranking=exp.options["ranking"], **options)[dataset]
     return dict.fromkeys(columns, result)

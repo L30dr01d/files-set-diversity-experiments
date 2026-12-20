@@ -114,7 +114,8 @@ def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
                         run_worker(exp, job, root, args.results_dir)
                     render_job_preview(exp, None, args.results_dir)
                     return 0
-                jobs = ci_measurements(exp) if ".seed-" in args.job_id else measurements(exp)
+                split = ".seed-" in args.job_id or (exp.type == "coverage_with_filter_fast" and exp.parallelize)
+                jobs = ci_measurements(exp) if split else measurements(exp)
                 for job in jobs:
                     if job.id == args.job_id:
                         run_worker(exp, job, root, args.results_dir)

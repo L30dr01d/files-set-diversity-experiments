@@ -23,6 +23,7 @@ from fast_filter.suite import list_test_files, write_suite_file
 
 BUDGET_PERCENTS = (100, 75, 50, 25)
 FILTER_DRAWS = 10
+DRAW_PARTS = tuple(f"draw-{i + 1}" for i in range(FILTER_DRAWS))
 ReduceFn = Callable[[Path, str, float], list[str]]
 AdequateFn = Callable[[Path, Path], list[int]]
 PLOT_ROWS = (*reversed(ANALYZERS), ("both", "Both tools", "#9467bd"))
@@ -189,32 +190,8 @@ def _write_figure(
         raise RuntimeError(f"SVG not written: {png.with_suffix('.svg')}")
 
 
-def run_coverage_with_filter_fast(
-    experiment: Experiment,
-    root: Path,
-    *,
-    output_dir: Path,
-    render: bool = True,
-    run_file: RunFile = default_run_file,
-    run_set: RunSet = default_run_set,
-    reduce_fn: ReduceFn | None = None,
-    adequate_fn: AdequateFn | None = None,
-    timeout: float = DESIGN_TIMEOUT_SECONDS,
-) -> dict:
-    if len(experiment.datasets) != 1:
-        raise ValueError("coverage_with_filter_fast requires exactly one dataset")
-    if reduce_fn is None:
-        reduce_fn = _default_reduce
-    if adequate_fn is None:
-        adequate_fn = _default_adequate
-    if run_file is default_run_file or run_set is default_run_set:
-        ensure_analyzers()
-
-    dataset_name = experiment.datasets[0]
-    files_dir = dataset_dir(root, dataset_name)
-    paths = list_test_files(files_dir)
+def _budget_samples(files_dir, paths, profile_root, draws, reduce_fn, run_set, timeout):
     paths_by_name = {path.name: path for path in paths}
-    profile_root = output_dir / "profiles" / dataset_name
     budgets: dict[str, dict[str, list[dict[str, float]]]] = {
         tool: {} for tool, _, _ in ANALYZERS
     }
@@ -222,7 +199,7 @@ def run_coverage_with_filter_fast(
         category = str(percent)
         for samples in budgets.values():
             samples[category] = []
-        for draw in range(FILTER_DRAWS):
+        for draw in draws:
             selected = paths
             if percent != 100:
                 names = reduce_fn(files_dir, "FAST++", percent)
@@ -233,14 +210,52 @@ def run_coverage_with_filter_fast(
             for tool, samples in budgets.items():
                 draw_dir = profile_root / "budgets" / str(percent) / str(draw) / tool
                 samples[category].append(run_set(tool, selected, draw_dir, timeout))
+    return budgets
+
+
+def run_coverage_with_filter_fast(
+    experiment: Experiment,
+    root: Path,
+    *,
+    output_dir: Path,
+    render: bool = True,
+    part: str = "coverage",
+    run_file: RunFile = default_run_file,
+    run_set: RunSet = default_run_set,
+    reduce_fn: ReduceFn | None = None,
+    adequate_fn: AdequateFn | None = None,
+    timeout: float = DESIGN_TIMEOUT_SECONDS,
+) -> dict:
+    if len(experiment.datasets) != 1:
+        raise ValueError("coverage_with_filter_fast requires exactly one dataset")
+    if part != "coverage" and (render or part not in (*DRAW_PARTS, "adequacy")):
+        raise ValueError(f"invalid FAST coverage part or render mode: {part}")
+    if reduce_fn is None:
+        reduce_fn = _default_reduce
+    if adequate_fn is None:
+        adequate_fn = _default_adequate
+    if run_file is default_run_file or run_set is default_run_set:
+        ensure_analyzers()
+
+    dataset_name = experiment.datasets[0]
+    files_dir = dataset_dir(root, dataset_name)
+    paths = list_test_files(files_dir)
+    profile_root = output_dir / "profiles" / dataset_name
+    if part != "adequacy":
+        draws = range(FILTER_DRAWS) if part == "coverage" else (DRAW_PARTS.index(part),)
+        budgets = _budget_samples(files_dir, paths, profile_root, draws, reduce_fn, run_set, timeout)
+    if part in DRAW_PARTS:
+        return {"budgets": budgets, "dataset_size": len(paths)}
 
     stored = {
         tool: _stored_profiles(tool, paths, run_file, profile_root, timeout)
-        for tool in budgets
+        for tool, _, _ in ANALYZERS
     }
     counts = _adequate_counts(
         paths, stored, adequate_fn, output_dir / "adequate" / dataset_name
     )
+    if part == "adequacy":
+        return {"adequacy": counts, "dataset_size": len(paths)}
     results = {"budgets": budgets, "adequacy": counts}
     if not render:
         return {**results, "dataset_size": len(paths)}

@@ -43,7 +43,12 @@ def ci_measurements(exp: Experiment):
     if exp.type == "mutations":
         return
     for job in measurements(exp):
-        if exp.type == "score_for_pure_random":
+        if exp.type == "coverage_with_filter_fast" and exp.parallelize:
+            from .coverage_with_filter_fast import DRAW_PARTS
+
+            for part in (*DRAW_PARTS, "adequacy"):
+                yield replace(job, id=f"{exp.id}.{part}", columns=(part,))
+        elif exp.type == "score_for_pure_random":
             for seed in random_seeds(exp):
                 yield replace(job, id=f"{job.id}.seed-{seed}", seed=seed)
         else:

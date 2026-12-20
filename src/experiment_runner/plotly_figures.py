@@ -225,6 +225,10 @@ def build_figure(exp, cells):
                     peaks[key] = peak
                     stops[key] = stop_pct
         elif exp.type == "coverage_with_filter_fast":
+            if exp.parallelize and column == "coverage":
+                from .coverage_with_filter_fast import FILTER_DRAWS
+
+                missing += FILTER_DRAWS if payload is None else data.get("missing_jobs", 0)
             for metric, title in GOALS[:2]:
                 for analyzer, label, color in PLOT_ROWS[:-1]:
                     budgets = data.get("budgets", {}).get(analyzer, {})
@@ -485,7 +489,7 @@ def _layout(exp, panels, stops, peaks, decreases, missing, partial):
 
 
 def render_job_preview(experiment, job, results_dir: Path):
-    results = collect_cells(experiment, results_dir)
+    results = collect_cells(experiment, results_dir, job=job)
     if job is None:
         preview_id, assigned = experiment.id, results
     else:

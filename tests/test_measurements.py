@@ -13,8 +13,8 @@ def test_catalog_groups():
     for exp in experiments:
         prefix = int(exp.id[:2])
         groups[(prefix > 4) + (prefix > 17)].append(exp.id)
-    assert [len(matrix_payload(experiments, ids)["include"]) for ids in groups] == [24, 10, 50]
-    assert [exp.id[:2] for exp in experiments if exp.parallelize] == ["03", "16", "20", "20", "21", "21"]
+    assert [len(matrix_payload(experiments, ids)["include"]) for ids in groups] == [24, 10, 60]
+    assert [exp.id[:2] for exp in experiments if exp.parallelize] == ["03", "16", "20", "20", "21", "21", "25"]
     assert matrix_payload(experiments, ["16_deptycheck"]) == {"include": []}
     assert matrix_payload(experiments, []) == {"include": []}
     for invalid in [["unknown"], groups[0] * 2]:

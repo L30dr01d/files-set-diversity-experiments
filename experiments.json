@@ -459,6 +459,7 @@
     },
     {
       "id": "25_coverage_wih_filter_sv_tests",
+      "parallelize": true,
       "type": "coverage_with_filter_fast",
       "title": "Coverage for sv-tests, filtered by FAST-R",
       "datasets": [

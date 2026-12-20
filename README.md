@@ -56,7 +56,7 @@ Assign each ordinary experiment ID to one group in `.github/workflows/experiment
 
 By default, CI runs all calculations for an experiment sequentially in one job and uploads one artifact with all JSON records and a combined HTML preview. Set `"parallelize": true` on an experiment in `experiments.json` to split its calculations across jobs. Omitting the flag or setting it to `false` keeps them together. Mutations use their own workflow.
 
-With parallelization enabled, ordinary score jobs run one dataset and scoring tool. Filter-score jobs run one dataset with all scorers. CI schedules each pure-random score seed independently so its full removal sequence can finish in one job. Timing runs Panhard and FAST independently per dataset. Coverage and issue experiments run as whole experiments. The gallery collects all completed artifacts and shows gaps for missing measurements.
+With parallelization enabled, ordinary score jobs run one dataset and scoring tool. Filter-score jobs run one dataset with all scorers. CI schedules each pure-random score seed independently so its full removal sequence can finish in one job. Timing runs Panhard and FAST independently per dataset. Parallel FAST coverage (experiment 25) runs ten draw jobs and one adequacy job. Each draw uses the same files for both analyzers at each budget. The gallery combines available draws in numerical order and reports missing jobs. Local runs, other coverage types and issue experiments remain sequential. The gallery collects all completed artifacts and shows gaps for missing measurements.
 
 ```bash
 uv run python -m experiment_runner matrix --ids '["00_algo_similar_vs_diverse"]'
