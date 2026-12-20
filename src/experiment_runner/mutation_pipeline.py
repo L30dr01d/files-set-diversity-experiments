@@ -123,6 +123,24 @@ def execute(index: int, work: Path, log: MutationLog) -> dict:
                 observations=observations)
 
 
+OUTCOMES = ("Unchanged", "Detected", "Crash", "Timeout", "Output limit")
+
+
+def detection_row(files, observations, changed):
+    # Flags describe the detection only when the comparison actually changed.
+    def outcome(name):
+        if name not in changed:
+            return "Unchanged"
+        obs = observations[name]
+        if obs["timeout"]:
+            return "Timeout"
+        if obs.get("output_limit"):
+            return "Output limit"
+        return "Crash" if obs["crash"] else "Detected"
+
+    return [outcome(name) for name in files]
+
+
 def _count_detections(detected, members, changed):
     for i, subset in enumerate(members):
         detected[i] += bool(subset & changed.keys())
@@ -142,6 +160,7 @@ def aggregate(work: Path, log: MutationLog) -> dict:
     members.extend(set(files) for name in FILTERS for files in groups[name])
     detected = [0] * len(members)
     counts = Counter()
+    outcomes = []
     all_design_timeouts = 0
     for index, path in enumerate(paths):
         row = _read(path)
@@ -153,6 +172,7 @@ def aggregate(work: Path, log: MutationLog) -> dict:
             all_design_timeouts += 1
         for diff in changed.values():
             counts.update(diff)
+        outcomes.append(detection_row(groups["original"], row["observations"], changed))
         _count_detections(detected, members, changed)
 
     def by_filter(values):
@@ -164,6 +184,7 @@ def aggregate(work: Path, log: MutationLog) -> dict:
               total=len(members[0]) * SAMPLE_SIZE, all_design_timeouts=all_design_timeouts,
               mutants=SAMPLE_SIZE)
     return dict(labels=list(LABELS), files=files, detected=detected,
+                designs=groups["original"], outcomes=outcomes,
                 sampled=[row["normalized_id"] for row in manifest["mutants"]])
 
 

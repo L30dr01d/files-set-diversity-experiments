@@ -148,3 +148,27 @@ def test_mutation_seed_out_of_range(seed):
 def test_maximum_mutation_seed():
     exp, = parse_config({"experiments": [dict(ENTRY, options={"seed": 2**32 - 1})]})
     assert exp.options["seed"] == 2**32 - 1
+
+
+def test_mutation_heatmap():
+    exp, = parse_config({"experiments": [ENTRY]})
+    designs = [f"{i}.sv" for i in range(150)]
+    outcomes = [["Unchanged"] * 150 for _ in range(100)]
+    outcomes[0][7] = "Crash"
+    outcomes[28][3] = "Output limit"
+    outcomes[28][7] = "Timeout"
+    payload = dict(PAYLOAD, designs=designs, outcomes=outcomes)
+    validate_payload(exp, "mutations", payload)
+    fig = build_figure(exp, {(exp.datasets[0], "mutations"): payload})
+    heat = fig.data[-1]
+    assert heat.type == "heatmap"
+    assert heat.x[:2] == ("7.sv", "3.sv")
+    assert fig.layout.yaxis3.ticktext[:2] == ("M28 · 2", "M0 · 1")
+    assert list(heat.text[0][:2]) == ["Timeout", "Output limit"]
+    assert list(heat.text[1][:2]) == ["Crash", "Unchanged"]
+    assert fig.layout.yaxis3.range == (1.5, -0.5)
+    assert fig.layout.updatemenus[-1].buttons[1].args[0]["yaxis3.range"] == [99.5, -0.5]
+    for bad in (dict(designs=designs[:-1]), dict(outcomes=outcomes[:-1]),
+                dict(outcomes=[["Unchanged"] * 150] * 100)):
+        with pytest.raises(ValueError, match="heatmap"):
+            validate_payload(exp, "mutations", dict(payload, **bad))

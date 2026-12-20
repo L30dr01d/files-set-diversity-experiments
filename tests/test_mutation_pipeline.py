@@ -96,6 +96,12 @@ def test_stages(campaign):
     assert payload["detected"] == [[2], [1]*10, [1]*10, [1]*5 + [2]*5, [1]*10, [1]*10]
     assert payload["files"] == [[4], [2]*10, [2]*10, [2]*5 + [4]*5, [2]*10, [2]*10]
     assert payload["sampled"] == [f"normalized_{i}" for i in range(100)]
+    assert payload["designs"] == ["A.sv", "B.sv", "C.sv", "D.sv"]
+    assert payload["outcomes"][:3] == [
+        ["Timeout", "Timeout", "Unchanged", "Unchanged"],
+        ["Unchanged", "Unchanged", "Unchanged", "Detected"],
+        ["Unchanged"] * 4,  # Crash flag alone does not count.
+    ]
     assert not list(work.rglob("*.profraw"))
     events = [json.loads(line) for line in (work / "logs/execute-0.jsonl").read_text().splitlines()]
     assert events[2]["event"] == "activating"

@@ -85,7 +85,7 @@ def merge_runs(*payloads):
 def _validate_mutations(experiment, data):
     from fast_filter import budget_from_percent
     from .mutation_filters import SEEDS
-    from .mutation_pipeline import LABELS, SAMPLE_SIZE
+    from .mutation_pipeline import LABELS, OUTCOMES, SAMPLE_SIZE
 
     if not isinstance(data, dict) or data.get("labels") != list(LABELS):
         raise ValueError("invalid mutation categories")
@@ -107,6 +107,18 @@ def _validate_mutations(experiment, data):
             or not all(isinstance(item, str) and item.strip() for item in sampled)
             or len(set(sampled)) != SAMPLE_SIZE):
         raise ValueError("expected 100 distinct mutations")
+    # Older result cells contain only the box plot summaries.
+    if "designs" in data or "outcomes" in data:
+        designs, outcomes = data.get("designs"), data.get("outcomes")
+        if (not isinstance(designs, list) or len(designs) != original
+                or not all(isinstance(name, str) and name.strip() for name in designs)
+                or len(set(designs)) != original
+                or not isinstance(outcomes, list) or len(outcomes) != SAMPLE_SIZE
+                or any(not isinstance(row, list) or len(row) != original
+                       or any(value not in OUTCOMES for value in row) for row in outcomes)
+                or sum(any(value != "Unchanged" for value in row) for row in outcomes)
+                != detected[0][0]):
+            raise ValueError("invalid mutation heatmap")
 
 
 def validate_payload(experiment, column, data):

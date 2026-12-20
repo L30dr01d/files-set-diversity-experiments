@@ -97,6 +97,8 @@ After the baseline stage, run a single selection with `uv run --locked --extra f
 
 ### Inspect slow designs, filter peaks and detection reasons
 
+The heatmap ranks mutants by the number of files detecting them and files by the number of mutants they detect. Each row label gives the zero-based mutant index and detecting file count. Hover over a cell for the mutation, filename and outcome. Select **All** to include undetected mutants. Crash, timeout and output limit colors describe detections under the same scoring rule as the box plots. In the result payload, `outcomes[i][j]` corresponds to `sampled[i]` and `designs[j]` before sorting. Older cells without these fields still render the box plots.
+
 Local outputs include `output/34_mutations.{html,svg}`, subset membership in `output/34_mutations/sets.json` and sampled IDs and build metadata in `manifest.json`. Each filter’s entry in `sets.json` contains ten file lists in seed order. The `files` and `detected` arrays in `payload.json` follow label order, with one value for Original and ten values per filter in matching seed order. Regenerate older single-run mutation results before rendering. Logs append on retries. Use a fresh directory for independent runs. In CI, download the relevant `mutation-logs-<job>-<index>-<attempt>` artifacts, including those from failed jobs. The job logs show durations, pool size, retained files, detections and timeout counts. The aggregate job warns if every mutant timed out on every design.
 
 ```bash

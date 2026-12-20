@@ -95,6 +95,51 @@ def _fit_menu(fig, row, col, axis, limits, scale):
     )
 
 
+def _mutation_heatmap(fig, data):
+    from .mutation_pipeline import OUTCOMES
+
+    designs, outcomes = data["designs"], data["outcomes"]
+    counts = [len(row) - row.count("Unchanged") for row in outcomes]
+    rows = sorted(range(len(counts)), key=lambda i: -counts[i])
+    totals = [len(col) - col.count("Unchanged") for col in zip(*outcomes, strict=True)]
+    cols = sorted(range(len(designs)), key=lambda j: -totals[j])
+    detected = data["detected"][0][0]
+    labels = [f"M{i} · {counts[i]}" for i in rows]
+    mutants = [f"M{i} · {data['sampled'][i]}<br>{counts[i]} of {len(designs)} files" for i in rows]
+    files = [designs[j] for j in cols]
+    colors = ("#e6edf5", "#087f83", "#bf3655", "#e59619", "#7554a4")
+    scale = [[edge / len(colors), color] for i, color in enumerate(colors) for edge in (i, i + 1)]
+    text = [[outcomes[i][j] for j in cols] for i in rows]
+    top = fig.layout.yaxis3.domain[1]
+    fig.add_trace(go.Heatmap(
+        x=files, y=mutants, text=text, z=[[OUTCOMES.index(v) for v in row] for row in text],
+        zmin=-0.5, zmax=len(colors)-0.5, colorscale=scale, zsmooth=False,
+        colorbar=dict(orientation="h", x=0, xanchor="left", y=top, yanchor="bottom",
+                      len=0.65, thickness=12, outlinewidth=0, tickvals=list(range(len(colors))),
+                      ticktext=OUTCOMES),
+        hovertemplate="<b>%{text}</b><br>%{y}<br>%{x}<extra></extra>",
+    ), row=3, col=1)
+    fig.add_annotation(text="<b>Mutant detection by file</b>", showarrow=False,
+                       xref="paper", yref="paper", x=0, xanchor="left", y=top, yshift=68)
+    fig.update_xaxes(row=3, col=1, type="category", tickvals=files[::10],
+                     ticktext=list(range(1, len(files) + 1, 10)),
+                     title_text="File rank by number of mutants detected")
+
+    def view(n):
+        stride = (n + 44) // 45
+        return dict(range=[n - 0.5, -0.5], tickvals=mutants[::stride], ticktext=labels[::stride])
+
+    fig.update_yaxes(row=3, col=1, type="category", **view(detected or len(rows)),
+                     title_text="Mutant · detecting files")
+    if 0 < detected < len(rows):
+        return dict(type="buttons", direction="right", active=0, x=1, xanchor="right",
+                    y=top, yanchor="bottom", pad=dict(b=16), buttons=[
+                        dict(label=f"{label} ({n})", method="relayout",
+                             args=[{f"yaxis3.{k}": v for k, v in view(n).items()}])
+                        for label, n in (("Detected", detected), ("All", len(rows)))
+                    ])
+
+
 def _mutation_figure(exp, cells):
     from .mutation_filters import FILTERS
     from .mutation_pipeline import SAMPLE_SIZE
@@ -102,7 +147,11 @@ def _mutation_figure(exp, cells):
     data = cells.get((exp.datasets[0], "mutations"))
     if data is None:
         raise ValueError(f"{exp.id}: missing mutation result")
-    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.16)
+    heatmap = "outcomes" in data
+    fig = make_subplots(rows=3 if heatmap else 2, cols=1, shared_xaxes=False,
+                        row_heights=[1, 1, 2.8] if heatmap else None,
+                        vertical_spacing=0.09 if heatmap else 0.16)
+    fig.update_xaxes(row=1, col=1, matches="x2", showticklabels=False)
     menus = []
     for row, (key, title, upper) in enumerate((
         ("files", "Files retained", data["files"][0][0]),
@@ -119,7 +168,11 @@ def _mutation_figure(exp, cells):
         menus.append(_fit_menu(fig, row, 1, axis, [lo - pad, hi + pad], scale))
         fig.update_yaxes(row=row, col=1, title_text=title, range=scale,
                          dtick=max(1, upper // 5))
-    fig.update_layout(title=exp.title, showlegend=False, height=800, updatemenus=menus,
+    if heatmap:
+        menu = _mutation_heatmap(fig, data)
+        if menu:
+            menus.append(menu)
+    fig.update_layout(title=exp.title, showlegend=False, height=1740 if heatmap else 800, updatemenus=menus,
                       margin=dict(t=130), title_y=1, title_yanchor="top", title_pad_t=8)
     return format_figure(fig)
 

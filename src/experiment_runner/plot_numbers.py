@@ -42,7 +42,7 @@ def numeric_ticks(axis, limits):
 
 def format_figure(fig):
     for axis in fig.select_yaxes():
-        if axis.range:
+        if axis.range and axis.type != "category":
             numeric_ticks(axis, axis.range)
     for trace in fig.data:
         if trace.type == "box":
