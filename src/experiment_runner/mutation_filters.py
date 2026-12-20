@@ -1,4 +1,4 @@
-"""Portable per-design baseline and five independent mutation filter jobs."""
+"""Portable per-design baseline and independent per-seed mutation filter jobs."""
 
 import hashlib
 import json
@@ -22,6 +22,7 @@ from .plotting import peak_position
 
 SEEDS = range(10)
 FILTERS = ("dpi", "rni", "random", "fast", "adequate")
+FILTER_JOBS = {f"{name}-{seed}": (name, seed) for name in FILTERS for seed in SEEDS}
 
 
 def _hashes(paths):
@@ -167,16 +168,13 @@ def _digest(value):
     return hashlib.sha256(encoded).hexdigest()
 
 
-def filter_runs(name: str, base: dict, work: Path, log: MutationLog) -> list[dict]:
+def filter_run(name: str, seed: int, base: dict, work: Path, log: MutationLog) -> dict:
     if log.seed != base["seed"]:
         raise ValueError("mismatched campaign seed")
-    rows = []
-    for seed in SEEDS:
-        run_log = replace(log, seed=seed)
-        with run_log.stage("selection", filter=name):
-            files = select(name, base, work, run_log)
-            rows.append(filter_row(name, base, files, seed))
-    return rows
+    run_log = replace(log, seed=seed)
+    with run_log.stage("selection", filter=name):
+        files = select(name, base, work, run_log)
+        return filter_row(name, base, files, seed)
 
 
 def filter_row(name: str, base: dict, files: list[str], seed: int) -> dict:
@@ -196,7 +194,7 @@ def _row(name, files, seed, digest):
 
 
 def gather(base: dict, rows: list[dict], work: Path, log: MutationLog) -> dict:
-    expected = {(name, seed) for name in FILTERS for seed in SEEDS}
+    expected = set(FILTER_JOBS.values())
     if (len(rows) != len(expected)
             or any(not isinstance(row, dict) or type(row.get("seed")) is not int for row in rows)
             or {(row.get("name"), row["seed"]) for row in rows} != expected):

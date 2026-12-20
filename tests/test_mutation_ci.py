@@ -61,7 +61,7 @@ def test_matrix_and_disabled_campaign(tmp_path, capsys):
     for disabled in (False, True):
         entry = dict(ENTRY, disable_reason="paused") if disabled else ENTRY
         (tmp_path / "experiments.json").write_text(json.dumps({"experiments": [entry]}))
-        for stage, count in (("filter", 5), ("execute", 100)):
+        for stage, count in (("filter", 50), ("execute", 100)):
             assert main(["mutation-matrix", ENTRY["id"], stage], root=tmp_path) == 0
             rows = json.loads(capsys.readouterr().out)["include"]
             assert len({row["id"] for row in rows}) == len(rows) == (0 if disabled else count)

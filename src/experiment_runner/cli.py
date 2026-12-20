@@ -17,10 +17,11 @@ MUTATION_STAGES = ("baseline", "filter", "gather", "prepare", "execute", "aggreg
 
 
 def _mutation_jobs(name):
-    from .mutation_pipeline import FILTERS, SAMPLE_SIZE
+    from .mutation_filters import FILTER_JOBS
+    from .mutation_pipeline import SAMPLE_SIZE
 
     if name == "filter":
-        return FILTERS
+        return tuple(FILTER_JOBS)
     if name == "execute":
         return tuple(map(str, range(SAMPLE_SIZE)))
     return ("",)

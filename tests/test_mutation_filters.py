@@ -190,7 +190,7 @@ def test_filter_runs(name, base, tmp_path, log, monkeypatch):
         return ["a.sv", "c.sv"]
 
     monkeypatch.setattr(filters, "select", select)
-    rows = filters.filter_runs(name, base, tmp_path, log)
+    rows = [filters.filter_run(name, seed, base, tmp_path, log) for seed in range(10)]
     assert [r["seed"] for r in rows] == seen == list(range(10))
     assert all(r["baseline"] == filters._digest(base) for r in rows)
     assert log.seed == 0

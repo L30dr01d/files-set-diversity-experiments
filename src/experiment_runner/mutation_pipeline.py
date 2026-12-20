@@ -11,7 +11,7 @@ from time import monotonic_ns
 
 from .config import Experiment
 from .mutation_build import REVISION, _digest as file_digest, build_baseline, prepare
-from .mutation_filters import FILTERS, SEEDS, _digest, _hashes, baseline, filter_runs, gather
+from .mutation_filters import FILTER_JOBS, FILTERS, SEEDS, _digest, _hashes, baseline, filter_run, gather
 from .mutation_log import MutationLog
 from .mutation_observations import observe, reasons
 from .paths import dataset_dir
@@ -182,14 +182,14 @@ def _run(name, job, work, paths, context, log):
         for path in paths:
             shutil.copyfile(path, designs / path.name)
     if name == "filter":
-        return filter_runs(job, base, work, log)
+        return filter_run(*FILTER_JOBS[job], base, work, log)
     if name == "gather":
         rows = []
         for path in (work / "filters").rglob("*.json"):
-            runs = json.loads(path.read_text())
-            if not isinstance(runs, list) or not runs or any(r.get("name") != path.stem for r in runs):
+            row = json.loads(path.read_text())
+            if not isinstance(row, dict) or FILTER_JOBS.get(path.stem) != (row.get("name"), row.get("seed")):
                 raise ValueError(f"invalid filter artifact {path.name}")
-            rows.extend(runs)
+            rows.append(row)
         members = gather(base, rows, work, log)
         log.event("subsets", sizes={k: list(map(len, members[k])) for k in FILTERS})
         return dict(members=members, observations=base["observations"], hashes=base["hashes"],
@@ -209,7 +209,7 @@ def _run(name, job, work, paths, context, log):
 def stage(name: str, exp: Experiment, work: Path, job: str = "", *, root=Path(".")) -> None:
     targets = dict(baseline="baseline.json", filter=f"filters/{job}.json", gather="sets.json",
                    prepare="manifest.json", execute=f"observations/{job}.json", aggregate="payload.json")
-    if (name not in targets or (name == "filter" and job not in FILTERS)
+    if (name not in targets or (name == "filter" and job not in FILTER_JOBS)
             or (name == "execute" and job not in map(str, range(SAMPLE_SIZE)))
             or (name not in ("filter", "execute") and job)):
         raise ValueError("invalid mutation stage or job")

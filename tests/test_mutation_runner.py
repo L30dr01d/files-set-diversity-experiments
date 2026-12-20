@@ -11,6 +11,8 @@ from experiment_runner.results import collect_cells, validate_payload
 
 ENTRY = dict(id="34_mutations", type="mutations", title="Mutant detections",
              datasets=["009_random_sv_150"], tools=[])
+FILTER_IDS = [f"{name}-{seed}" for name in ("dpi", "rni", "random", "fast", "adequate")
+              for seed in range(10)]
 PAYLOAD = dict(labels=["Original", "DPI", "RNI", "Pure random", "FAST 50%", "FAST line adequate"],
                files=[[150], [25]*10, [16]*10, list(range(20, 30)), [75]*10, [50]*10],
                detected=[[2], [1]*10, [1]*10, [0]*5 + [2]*5, [2]*10, [1]*10],
@@ -62,7 +64,7 @@ def test_mutation_round_trip(checkout, monkeypatch, capsys):
     work = output / exp.id
     assert {p.stem for p in (work / "logs").glob("*.jsonl")} == {
         "baseline", "gather", "prepare", "aggregate",
-        "filter-dpi", "filter-rni", "filter-random", "filter-fast", "filter-adequate",
+        *(f"filter-{job}" for job in FILTER_IDS),
         *(f"execute-{i}" for i in range(100)),
     }
     cells = collect_cells(exp, work / "results")
@@ -99,7 +101,7 @@ def test_mutation_round_trip(checkout, monkeypatch, capsys):
         assert "FAST line adequate" in (output / f"{exp.id}.{suffix}").read_text()
 
 
-@pytest.mark.parametrize("stage,ids", [("filter", ["dpi", "rni", "random", "fast", "adequate"]),
+@pytest.mark.parametrize("stage,ids", [("filter", FILTER_IDS),
                                        ("execute", list(map(str, range(100))))])
 def test_mutation_matrix(checkout, capsys, stage, ids):
     assert main(["mutation-matrix", ENTRY["id"], stage], root=checkout) == 0

@@ -80,7 +80,8 @@ def campaign(tmp_path, monkeypatch):
     monkeypatch.setattr(pipeline, "observe", observe)
     stage("baseline")
     for name in FILTERS:
-        stage("filter", name)
+        for seed in reversed(range(10)):
+            stage("filter", f"{name}-{seed}")
     stage("gather")
     stage("prepare")
     return work, stage
@@ -145,6 +146,23 @@ def test_failed_rerun_invalidates_previous_campaign(campaign, monkeypatch):
     work, stage = campaign
     monkeypatch.setattr(pipeline, "CATALOG_SHA256", "bad")
     with pytest.raises(ValueError, match="catalog"):
-        stage("filter", "dpi")
+        stage("filter", "dpi-3")
+    assert not (work / "filters/dpi-3.json").exists()
+    assert (work / "filters/dpi-4.json").exists()
     assert not (work / "sets.json").exists()
     assert not (work / "manifest.json").exists()
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_invalid_filter_artifact(campaign, legacy):
+    work, stage = campaign
+    first = work / "filters/rni-0.json"
+    second = work / "filters/rni-1.json"
+    if legacy:
+        first.write_text(json.dumps([json.loads(first.read_text())]))
+    else:
+        a, b = first.read_bytes(), second.read_bytes()
+        first.write_bytes(b)
+        second.write_bytes(a)
+    with pytest.raises(ValueError, match="invalid filter artifact"):
+        stage("gather")
