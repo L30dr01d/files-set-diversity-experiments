@@ -83,8 +83,18 @@ def test_mutation_round_trip(checkout, monkeypatch, capsys):
     assert fig.data[5].marker.color == "#00cc96"
     assert fig.data[3].median == (24.5,)
     assert fig.data[9].median == (1,)
-    assert fig.layout.yaxis.range[0] == 0
-    assert fig.layout.yaxis2.range == (0, 100)
+    assert len(fig.layout.updatemenus) == 2
+    for menu, axis, upper, bounds in zip(fig.layout.updatemenus, ("yaxis", "yaxis2"),
+                                         (150, 100), ((16, 150), (0, 2)), strict=True):
+        assert fig.layout[axis].range == (0, upper)
+        assert menu.active == 1
+        fit, reset = menu.buttons
+        assert (fit.label, reset.label) == ("Fit to data", "Fit to scale")
+        assert fit.method == reset.method == "relayout"
+        assert reset.args[0] == {axis + ".range": [0, upper]}
+        low, high = fit.args[0][axis + ".range"]
+        assert low < bounds[0] <= bounds[1] < high
+        assert high - low < upper
     for suffix in ("html", "svg"):
         assert "FAST line adequate" in (output / f"{exp.id}.{suffix}").read_text()
 

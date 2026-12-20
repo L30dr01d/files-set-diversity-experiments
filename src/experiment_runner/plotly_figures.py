@@ -83,6 +83,18 @@ def _timing_figure(exp, cells):
     return format_figure(fig)
 
 
+def _fit_menu(fig, row, col, axis, limits, scale):
+    return dict(
+        type="buttons", direction="right", showactive=True, active=1,
+        x=fig.get_subplot(row, col).xaxis.domain[1], xanchor="right", y=fig.layout[axis].domain[1], yanchor="bottom",
+        pad=dict(b=24),
+        buttons=[
+            dict(label="Fit to data", method="relayout", args=[{axis + ".range": limits}]),
+            dict(label="Fit to scale", method="relayout", args=[{axis + ".range": scale}]),
+        ],
+    )
+
+
 def _mutation_figure(exp, cells):
     from .mutation_filters import FILTERS
     from .mutation_pipeline import SAMPLE_SIZE
@@ -90,7 +102,8 @@ def _mutation_figure(exp, cells):
     data = cells.get((exp.datasets[0], "mutations"))
     if data is None:
         raise ValueError(f"{exp.id}: missing mutation result")
-    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.1)
+    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.16)
+    menus = []
     for row, (key, title, upper) in enumerate((
         ("files", "Files retained", data["files"][0][0]),
         ("detected", "Mutants detected", SAMPLE_SIZE),
@@ -98,9 +111,16 @@ def _mutation_figure(exp, cells):
         for name, label, values in zip(("original", *FILTERS), data["labels"], data[key], strict=True):
             box = _coverage_box(values, label, label, FILTER_COLORS[name])
             fig.add_trace(box, row=row, col=1)
-        fig.update_yaxes(row=row, col=1, title_text=title, range=[0, upper],
+        counts = [count for group in data[key] for count in group]
+        lo, hi = min(counts), max(counts)
+        pad = max(0.5, (hi - lo) * 0.05)
+        scale = [0, upper]
+        axis = "yaxis" if row == 1 else "yaxis2"
+        menus.append(_fit_menu(fig, row, 1, axis, [lo - pad, hi + pad], scale))
+        fig.update_yaxes(row=row, col=1, title_text=title, range=scale,
                          dtick=max(1, upper // 5))
-    fig.update_layout(title=exp.title, showlegend=False, height=720)
+    fig.update_layout(title=exp.title, showlegend=False, height=800, updatemenus=menus,
+                      margin=dict(t=130), title_y=1, title_yanchor="top", title_pad_t=8)
     return format_figure(fig)
 
 
@@ -463,15 +483,7 @@ def _layout(exp, panels, stops, peaks, decreases, missing, partial):
             # Residuals can be negative and the adjusted score can exceed one.
             scale = [min(0, lo), max(upper, hi)]
         fig.update_yaxes(range=scale, row=row, col=col)
-        menus.append(dict(
-            type="buttons", direction="right", showactive=True, active=1,
-            x=fig.get_subplot(row, col).xaxis.domain[1], xanchor="right", y=fig.layout[axis].domain[1], yanchor="bottom",
-            pad=dict(b=24),
-            buttons=[
-                dict(label="Fit to data", method="relayout", args=[{axis + ".range": limits}]),
-                dict(label="Fit to scale", method="relayout", args=[{axis + ".range": scale}]),
-            ],
-        ))
+        menus.append(_fit_menu(fig, row, col, axis, limits, scale))
     title = f"{exp.title} · {missing} missing executions"
     if partial:
         title += f" · {partial} partial executions"

@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "levassor-v4"
+version = "0.1.0"
+description = "Duplicate-aware diversity from RMS cosine similarity of byte windows."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["levassor-measure", "numpy>=1.24"]
+
+[tool.uv.sources]
+levassor-measure = { workspace = true }
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+where = ["src"]

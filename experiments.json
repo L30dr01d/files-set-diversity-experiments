@@ -38,7 +38,8 @@
         "levassor-measure",
         "poisson-measure",
         "ncd1-measure",
-        "levassor-v3"
+        "levassor-v3",
+        "levassor-v4"
       ]
     },
     {
@@ -131,7 +132,8 @@
       ],
       "tools": [
         "levassor-measure",
-        "levassor-v3"
+        "levassor-v3",
+        "levassor-v4"
       ]
     },
     {
@@ -192,7 +194,8 @@
         "levassor-measure",
         "poisson-measure",
         "ncd1-measure",
-        "levassor-v3"
+        "levassor-v3",
+        "levassor-v4"
       ]
     },
     {
@@ -312,7 +315,8 @@
         "levassor-measure",
         "poisson-measure",
         "ncd1-measure",
-        "levassor-v3"
+        "levassor-v3",
+        "levassor-v4"
       ]
     },
     {
@@ -399,7 +403,8 @@
         "levassor-measure",
         "poisson-measure",
         "ncd1-measure",
-        "levassor-v3"
+        "levassor-v3",
+        "levassor-v4"
       ]
     },
     {
@@ -427,7 +432,8 @@
         "levassor-measure",
         "poisson-measure",
         "ncd1-measure",
-        "levassor-v3"
+        "levassor-v3",
+        "levassor-v4"
       ]
     },
     {
@@ -576,6 +582,7 @@
     },
     {
       "id": "31_score_for_pure_random",
+      "parallelize": true,
       "type": "score_for_pure_random",
       "options": {
         "seed": 0
@@ -592,7 +599,8 @@
         "levassor-measure",
         "poisson-measure",
         "ncd1-measure",
-        "levassor-v3"
+        "levassor-v3",
+        "levassor-v4"
       ]
     },
     {

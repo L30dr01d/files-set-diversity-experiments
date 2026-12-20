@@ -16,6 +16,7 @@ dependencies = [
     "ncd1-measure",
     "levassor-measure",
     "levassor-v3",
+    "levassor-v4",
     "fast-filter",
     "random-filter",
     "pure-random-filter",
@@ -41,6 +42,7 @@ poisson-measure = { workspace = true }
 ncd1-measure = { workspace = true }
 levassor-measure = { workspace = true }
 levassor-v3 = { workspace = true }
+levassor-v4 = { workspace = true }
 fast-filter = { workspace = true }
 pure-random-filter = { workspace = true }
 random-filter = { workspace = true }
