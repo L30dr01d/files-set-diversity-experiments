@@ -30,12 +30,12 @@ jobs:
         with:
           python-version: "3.14"
       - uses: astral-sh/setup-uv@v10.3.2
-      - run: uv sync
+      - run: uv sync --locked
       - id: generate
         env:
           EXPERIMENT_IDS: ${{ inputs.experiment_ids }}
         run: |
-          matrix=$(uv run python -m experiment_runner matrix --ids "$EXPERIMENT_IDS")
+          matrix=$(uv run --locked python -m experiment_runner matrix --ids "$EXPERIMENT_IDS")
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
           echo "planned=true" >> "$GITHUB_OUTPUT"
 
@@ -63,13 +63,13 @@ jobs:
           pattern: cells-${{ matrix.id }}
           path: results
           merge-multiple: true
-      - run: uv sync --extra fastr
+      - run: uv sync --locked --extra fastr
       - run: |
           monitor=()
           if [[ "$EXPERIMENT_TYPE" == coverage_with_filter* ]]; then
             monitor=(bash tools/monitor-resources.sh)
           fi
-          "${monitor[@]}" uv run python -m experiment_runner worker "$EXPERIMENT_ID" --results-dir results
+          "${monitor[@]}" uv run --locked --extra fastr python -m experiment_runner worker "$EXPERIMENT_ID" --results-dir results
         env:
           EXPERIMENT_ID: ${{ matrix.id }}
           EXPERIMENT_TYPE: ${{ matrix.type }}

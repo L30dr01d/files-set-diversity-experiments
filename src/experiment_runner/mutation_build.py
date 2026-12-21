@@ -16,12 +16,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .instrumented_analyzers import COVERAGE_EXPORT_OPTIONS
+from .instrumented_analyzers import VERILATOR_REVISION as REVISION
 from .mutation_log import MutationLog
 from .mutation_observations import observe, reasons
 
 TOOLS = Path(__file__).resolve().parents[2] / "tools/mutations"
 CONFIG = TOOLS / "mull.yml"
-REVISION = "0207a71900ec931471239dc4b6805a5c8dcd39d2"
 FLAGS = ["-O0", "-g", "-grecord-command-line", "-fprofile-instr-generate", "-fcoverage-mapping"]
 PLUGIN = "-fpass-plugin=/usr/lib/mull-ir-frontend-18"
 

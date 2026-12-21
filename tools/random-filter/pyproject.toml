@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=77", "wheel"]
+requires = ["setuptools==84.2.1", "wheel==0.48.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -9,13 +9,14 @@ description = "Random-removal filtration driven by a caller-supplied diversity m
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-    "numpy",
-    "matplotlib",
+    "numpy==2.4.6 ; python_version < '3.12'",
+    "numpy==2.5.2 ; python_version >= '3.12'",
+    "matplotlib==3.11.2",
     "kneefinder @ git+https://github.com/mberman99/kneefinder_edited.git@dc882f0354c90a254e31279c3f4b6a56c4c99f58",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest==9.1.1"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

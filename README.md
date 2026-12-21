@@ -3,11 +3,15 @@
 Config-driven diversity experiments. Edit `experiments.json`, push, and browse the interactive plots on GitHub Pages. Use the PNG and SVG buttons there to export the current figure.
 
 ```bash
-uv sync --python 3.14 --extra fastr
-uv run pytest
-uv run python -m experiment_runner matrix
-uv run python -m experiment_runner run 19_150_sv_panhard_filter_rni
+uv sync --locked --python 3.14 --extra fastr
+uv run --locked --extra fastr pytest
+uv run --locked --extra fastr python -m experiment_runner matrix
+uv run --locked --extra fastr python -m experiment_runner run 19_150_sv_panhard_filter_rni
 ```
+
+To update a dependency, change its exact version or Git commit in every affected `pyproject.toml`, run `uv lock`, and review the `uv.lock` diff. Commit the manifests and lockfile together. The locked commands above fail if they disagree.
+
+Coverage builds use [Icarus `eb2f75a2`](https://github.com/steveicarus/iverilog/commit/eb2f75a2a2dc3ef110a323b0e32b08f162b05eae) and [Verilator `0207a719`](https://github.com/verilator/verilator/commit/0207a71900ec931471239dc4b6805a5c8dcd39d2). Update their full commits in `src/experiment_runner/instrumented_analyzers.py`. Mutation builds share the Verilator pin. A change to either commit selects a new coverage install under `output/analyzer-prefix/`. Only complete builds for that pair are reused. Earlier coverage runs did not record the compiler commits.
 
 Also install dependencies for Panhard:
   - `brew install bash xz bc` on macOS. Put Homebrew’s bin directory first on `PATH` so Panhard can use Bash’s `readarray` builtin.
@@ -33,7 +37,7 @@ The pure random baseline uses sorted filenames and a configurable starting seed 
 - `coverage_with_filter_pure_random` plots line and MC/DC coverage for Verilator and Icarus at each remaining file count.
 - `issues_after_filter_pure_random` plots total matches and distinct diagnostic IDs against the percentage of files remaining.
 
-For the standalone tool, run `uv run pure-random-filter --seed 0 datasets/001_random_sv_50`. Add `--dont-stop` to print the final two paths.
+For the standalone tool, run `uv run --locked pure-random-filter --seed 0 datasets/001_random_sv_50`. Add `--dont-stop` to print the final two paths.
 
 All three Panhard-filter families (score, coverage and issues) require `"options": {"ranking": "dpi"}` or `"options": {"ranking": "rni"}`.
 
@@ -59,9 +63,9 @@ By default, CI runs all calculations for an experiment sequentially in one job a
 With parallelization enabled, ordinary score jobs run one dataset and scoring tool. Filter-score jobs run one dataset with all scorers. CI schedules each pure-random score seed independently so its full removal sequence can finish in one job. Timing runs Panhard and FAST independently per dataset. Parallel FAST coverage (experiment 25) runs ten draw jobs and one adequacy job. Each draw uses the same files for both analyzers at each budget. The gallery combines available draws in numerical order and reports missing jobs. Local runs, other coverage types and issue experiments remain sequential. The gallery collects all completed artifacts and shows gaps for missing measurements.
 
 ```bash
-uv run python -m experiment_runner matrix --ids '["00_algo_similar_vs_diverse"]'
-uv run python -m experiment_runner worker 00_algo_similar_vs_diverse --results-dir results
-uv run python -m experiment_runner aggregate --results-dir results --output-dir output
+uv run --locked --extra fastr python -m experiment_runner matrix --ids '["00_algo_similar_vs_diverse"]'
+uv run --locked --extra fastr python -m experiment_runner worker 00_algo_similar_vs_diverse --results-dir results
+uv run --locked --extra fastr python -m experiment_runner aggregate --results-dir results --output-dir output
 ```
 
 To resume a seeded score or issue experiment, reuse its results directory. Each completed seed is checkpointed. The local `run` command keeps these checkpoints under `output/results/`. Use a fresh directory for an independent measurement. Keep generated gallery HTML and its sibling `plotly.min.js` together.
@@ -134,7 +138,7 @@ exit "$status"
 
 The replication assumes Python 3.14 shuffles of sorted relative POSIX paths with seeds 0–9. Each method uses the same first 450 queries, next 4,000 ordered references and seven unused files for each seed. We retain duplicates, skip stratification and count every query. The earliest reference wins a tie. MLZJD retains the empty prefix when trimming removes the whole phrase. Each trial prepares fresh features and evaluates 1,800,000 distances using the same available CPU allowance and read-only features.
 
-Every **Experiments** run and every direct **Run t5 classification** dispatch schedules four seed-0 pilots. The `35_t5_classification` entry in `experiments.json` controls the full experiment. With no `disable_reason`, CI schedules 40 additional trials across seeds 0–9 (44 jobs total). Set a nonempty `disable_reason` to run only the four pilots. Preview the combined matrix with `uv run python -m experiment_runner t5-matrix 35_t5_classification --with-pilot`.
+Every **Experiments** run and every direct **Run t5 classification** dispatch schedules four seed-0 pilots. The `35_t5_classification` entry in `experiments.json` controls the full experiment. With no `disable_reason`, CI schedules 40 additional trials across seeds 0–9 (44 jobs total). Set a nonempty `disable_reason` to run only the four pilots. Preview the combined matrix with `uv run --locked python -m experiment_runner t5-matrix 35_t5_classification --with-pilot`.
 
 Pilots and full trials share one preparation job and the one-day `t5-inputs` artifact. Optionally set repository variable `T5_ARCHIVE_URL` to an HTTPS mirror. Both groups can start as soon as the inputs are ready. Each full seed-0 trial runs independently of its pilot. Check the job logs for machine and GCC versions, memory, disk, peak process RSS and separate preprocessing and classification times. Linux workers have a 4 GiB address space limit and each hosted trial job has six hours.
 

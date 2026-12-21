@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,7 +25,7 @@ def test_workflow_uses_matrix_output_and_uploads_json_cells():
 def test_workflow_uses_python_3_14_and_fastr_extra():
     assert 'python-version: "3.14"' in TEXT
     assert "python-version: \"3.13\"" not in TEXT
-    assert "uv sync --extra fastr" in TEXT
+    assert "uv sync --locked --extra fastr" in TEXT
 
 
 def test_workflow_uses_verified_latest_stable_action_releases():
@@ -122,3 +123,10 @@ def test_all_configured_ids_assigned_exactly_once():
     assert sorted(ids) == sorted(
         e["id"] for e in configured if e["type"] not in {"mutations", "t5_classification"}
     )
+
+
+def test_experiment_commands_use_lockfile():
+    paths = [ROOT / "README.md", ROOT / "tools/fast-filter/README.md",
+             *ROOT.glob(".github/workflows/*.yml")]
+    for path in paths:
+        assert not re.search(r"\buv (run|sync)\b(?! --locked\b)", path.read_text()), path

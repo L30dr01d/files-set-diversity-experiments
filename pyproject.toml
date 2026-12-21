@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=77", "wheel"]
+requires = ["setuptools==84.2.1", "wheel==0.48.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,11 +7,15 @@ name = "ci-experiments"
 version = "0.0.0"
 requires-python = ">=3.11"
 dependencies = [
-    "pytest>=8",
+    "pytest==9.1.1",
+    "packaging==26.3",
+    "choreographer==1.4.0",
+    "numpy==2.4.6 ; python_version < '3.12'",
+    "numpy==2.5.2 ; python_version >= '3.12'",
     "spreadem",
-    "plotly>=6.1.1",
-    "psutil>=5.9.5",
-    "matplotlib>=3.8",
+    "plotly==7.2.0",
+    "psutil==7.2.2",
+    "matplotlib==3.11.2",
     "poisson-measure",
     "ncd1-measure",
     "levassor-measure",
@@ -22,7 +26,7 @@ dependencies = [
     "pure-random-filter",
     "panhard-measure",
     "panhard-filter",
-    "kaleido>=1,<2",
+    "kaleido==1.5.2",
     "cwm",
 ]
 

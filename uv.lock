@@ -42,6 +42,7 @@ name = "ci-experiments"
 version = "0.0.0"
 source = { editable = "." }
 dependencies = [
+    { name = "choreographer" },
     { name = "cwm" },
     { name = "fast-filter" },
     { name = "kaleido" },
@@ -50,6 +51,9 @@ dependencies = [
     { name = "levassor-v4" },
     { name = "matplotlib" },
     { name = "ncd1-measure" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "packaging" },
     { name = "panhard-filter" },
     { name = "panhard-measure" },
     { name = "plotly" },
@@ -68,22 +72,26 @@ fastr = [
 
 [package.metadata]
 requires-dist = [
+    { name = "choreographer", specifier = "==1.4.0" },
     { name = "cwm", git = "https://github.com/DepTyCheck/cwm?rev=febe1701aefc22c93eddd419a3cc1746b35a6cdc" },
     { name = "fast-filter", editable = "tools/fast-filter" },
     { name = "fast-filter", extras = ["fastr"], marker = "extra == 'fastr'", editable = "tools/fast-filter" },
-    { name = "kaleido", specifier = ">=1,<2" },
+    { name = "kaleido", specifier = "==1.5.2" },
     { name = "levassor-measure", editable = "tools/levassor-measure" },
     { name = "levassor-v3", editable = "tools/levassor-v3" },
     { name = "levassor-v4", editable = "tools/levassor-v4" },
-    { name = "matplotlib", specifier = ">=3.8" },
+    { name = "matplotlib", specifier = "==3.11.2" },
     { name = "ncd1-measure", editable = "tools/ncd1-measure" },
+    { name = "numpy", marker = "python_full_version < '3.12'", specifier = "==2.4.6" },
+    { name = "numpy", marker = "python_full_version >= '3.12'", specifier = "==2.5.2" },
+    { name = "packaging", specifier = "==26.3" },
     { name = "panhard-filter", editable = "tools/panhard-filter" },
     { name = "panhard-measure", editable = "tools/panhard-measure" },
-    { name = "plotly", specifier = ">=6.1.1" },
+    { name = "plotly", specifier = "==7.2.0" },
     { name = "poisson-measure", editable = "tools/poisson-measure" },
-    { name = "psutil", specifier = ">=5.9.5" },
+    { name = "psutil", specifier = "==7.2.2" },
     { name = "pure-random-filter", editable = "tools/pure-random-filter" },
-    { name = "pytest", specifier = ">=8" },
+    { name = "pytest", specifier = "==9.1.1" },
     { name = "random-filter", editable = "tools/random-filter" },
     { name = "spreadem", editable = "spreadem" },
 ]
@@ -305,15 +313,15 @@ fastr = [
 
 [package.metadata]
 requires-dist = [
-    { name = "fast-r", marker = "python_full_version >= '3.14' and extra == 'fastr'", git = "https://github.com/L3odr0id/FAST-R.git" },
-    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
+    { name = "fast-r", marker = "python_full_version >= '3.14' and extra == 'fastr'", git = "https://github.com/L3odr0id/FAST-R.git?rev=833763271d0a40951b6cf2a295ab17bbe1c6304e" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = "==9.1.1" },
 ]
 provides-extras = ["dev", "fastr"]
 
 [[package]]
 name = "fast-r"
 version = "0.1.0"
-source = { git = "https://github.com/L3odr0id/FAST-R.git#833763271d0a40951b6cf2a295ab17bbe1c6304e" }
+source = { git = "https://github.com/L3odr0id/FAST-R.git?rev=833763271d0a40951b6cf2a295ab17bbe1c6304e#833763271d0a40951b6cf2a295ab17bbe1c6304e" }
 dependencies = [
     { name = "numpy", version = "2.5.2", source = { registry = "https://pypi.org/simple" } },
     { name = "scikit-learn" },
@@ -572,7 +580,7 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "pytest", marker = "extra == 'dev'", specifier = ">=8" }]
+requires-dist = [{ name = "pytest", marker = "extra == 'dev'", specifier = "==9.1.1" }]
 provides-extras = ["dev"]
 
 [[package]]
@@ -593,8 +601,9 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "levassor-measure", editable = "tools/levassor-measure" },
-    { name = "numpy", specifier = ">=1.24" },
-    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
+    { name = "numpy", marker = "python_full_version < '3.12'", specifier = "==2.4.6" },
+    { name = "numpy", marker = "python_full_version >= '3.12'", specifier = "==2.5.2" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = "==9.1.1" },
 ]
 provides-extras = ["dev"]
 
@@ -616,8 +625,9 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "levassor-measure", editable = "tools/levassor-measure" },
-    { name = "numpy", specifier = ">=1.24" },
-    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
+    { name = "numpy", marker = "python_full_version < '3.12'", specifier = "==2.4.6" },
+    { name = "numpy", marker = "python_full_version >= '3.12'", specifier = "==2.5.2" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = "==9.1.1" },
 ]
 provides-extras = ["dev"]
 
@@ -723,7 +733,7 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "pytest", marker = "extra == 'dev'", specifier = ">=8" }]
+requires-dist = [{ name = "pytest", marker = "extra == 'dev'", specifier = "==9.1.1" }]
 provides-extras = ["dev"]
 
 [[package]]
@@ -905,7 +915,7 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "pytest", marker = "extra == 'dev'", specifier = ">=8" }]
+requires-dist = [{ name = "pytest", marker = "extra == 'dev'", specifier = "==9.1.1" }]
 provides-extras = ["dev"]
 
 [[package]]
@@ -919,7 +929,7 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "pytest", marker = "extra == 'dev'", specifier = ">=8" }]
+requires-dist = [{ name = "pytest", marker = "extra == 'dev'", specifier = "==9.1.1" }]
 provides-extras = ["dev"]
 
 [[package]]
@@ -1056,9 +1066,11 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "numpy" },
-    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
-    { name = "scipy" },
+    { name = "numpy", marker = "python_full_version < '3.12'", specifier = "==2.4.6" },
+    { name = "numpy", marker = "python_full_version >= '3.12'", specifier = "==2.5.2" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = "==9.1.1" },
+    { name = "scipy", marker = "python_full_version < '3.12'", specifier = "==1.17.1" },
+    { name = "scipy", marker = "python_full_version >= '3.12'", specifier = "==1.18.0" },
 ]
 provides-extras = ["dev"]
 
@@ -1101,7 +1113,7 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "pytest", marker = "extra == 'dev'", specifier = ">=8" }]
+requires-dist = [{ name = "pytest", marker = "extra == 'dev'", specifier = "==9.1.1" }]
 provides-extras = ["dev"]
 
 [[package]]
@@ -1169,9 +1181,10 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "kneefinder", git = "https://github.com/mberman99/kneefinder_edited.git?rev=dc882f0354c90a254e31279c3f4b6a56c4c99f58" },
-    { name = "matplotlib" },
-    { name = "numpy" },
-    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
+    { name = "matplotlib", specifier = "==3.11.2" },
+    { name = "numpy", marker = "python_full_version < '3.12'", specifier = "==2.4.6" },
+    { name = "numpy", marker = "python_full_version >= '3.12'", specifier = "==2.5.2" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = "==9.1.1" },
 ]
 provides-extras = ["dev"]
 

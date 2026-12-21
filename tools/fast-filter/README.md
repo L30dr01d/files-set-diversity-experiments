@@ -3,7 +3,7 @@
 Inadequate (fixed-budget) FAST-R wrapper. Uses https://github.com/L3odr0id/FAST-R.git.
 
 ```bash
-uv run python -m fast_filter path/to/dataset --algo FAST++ --percent 50
+uv run --locked --extra fastr python -m fast_filter path/to/dataset --algo FAST++ --percent 50
 # or, after install:
 fast-filter path/to/dataset --algo FAST++ --percent 50
 ```

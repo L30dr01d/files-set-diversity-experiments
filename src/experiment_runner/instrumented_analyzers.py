@@ -16,6 +16,9 @@ from experiment_runner.analyzer_coverage import (
     verilator_command,
 )
 
+IVERILOG_REVISION = "eb2f75a2a2dc3ef110a323b0e32b08f162b05eae"
+VERILATOR_REVISION = "0207a71900ec931471239dc4b6805a5c8dcd39d2"
+
 DESIGN_TIMEOUT_SECONDS = 120
 ANALYZER_CLEANUP_SECONDS = 5
 RunFile = Callable[[str, Path, Path], Path]
@@ -69,13 +72,14 @@ def _checked(command: list[str], *, cwd: Path, env: dict[str, str]) -> None:
         raise RuntimeError(f"analyzer build failed: {rendered} exited {completed.returncode}")
 
 
-def _clone(url: str, dest: Path, env: dict[str, str]) -> None:
-    if (dest / ".git").is_dir():
-        return
-    if dest.exists():
-        shutil.rmtree(dest)
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    _checked(["git", "clone", "--depth", "1", url, str(dest)], cwd=dest.parent, env=env)
+def _checkout(url: str, revision: str, dest: Path, env: dict[str, str]) -> None:
+    dest.mkdir()
+    _checked(["git", "init", "-q"], cwd=dest, env=env)
+    _checked(["git", "fetch", "--depth=1", url, revision], cwd=dest, env=env)
+    _checked(["git", "checkout", "-q", "--detach", "FETCH_HEAD"], cwd=dest, env=env)
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=dest, env=env, text=True)
+    if head.strip() != revision:
+        raise RuntimeError(f"unexpected revision for {url}: expected {revision}, got {head.strip()}")
 
 
 def _build_tree(src: Path, prefix: Path, env: dict[str, str], bootstrap: list[str]) -> None:
@@ -110,20 +114,28 @@ def _install_ready(prefix: Path) -> bool:
 
 def ensure_analyzers() -> tuple[Path, Path]:
     _require_llvm()
-    prefix = (Path("output") / "analyzer-prefix").resolve()
-    source = (Path("output") / "analyzer-src").resolve()
-    iverilog = prefix / "bin" / "iverilog"
-    verilator = prefix / "bin" / "verilator"
-    if _install_ready(prefix):
-        return iverilog, verilator
+    key = f"{IVERILOG_REVISION}-{VERILATOR_REVISION}"
+    prefix = (Path("output") / "analyzer-prefix" / key).resolve()
+    complete = prefix / ".complete"
+    drivers = prefix / "bin" / "iverilog", prefix / "bin" / "verilator"
+    if complete.is_file() and _install_ready(prefix):
+        return drivers
+
+    complete.unlink(missing_ok=True)
     env = _compiler_env()
-    _clone("https://github.com/steveicarus/iverilog.git", source / "iverilog", env)
-    _clone("https://github.com/verilator/verilator.git", source / "verilator", env)
-    _build_tree(source / "iverilog", prefix, env, ["sh", "autoconf.sh"])
-    _build_tree(source / "verilator", prefix, env, ["autoconf"])
+    root = (Path("output") / "analyzer-src" / key).resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=root) as work:
+        iverilog = Path(work) / "iverilog"
+        verilator = Path(work) / "verilator"
+        _checkout("https://github.com/steveicarus/iverilog.git", IVERILOG_REVISION, iverilog, env)
+        _checkout("https://github.com/verilator/verilator.git", VERILATOR_REVISION, verilator, env)
+        _build_tree(iverilog, prefix, env, ["sh", "autoconf.sh"])
+        _build_tree(verilator, prefix, env, ["autoconf"])
     if not _install_ready(prefix):
         raise RuntimeError("analyzer build failed")
-    return iverilog, verilator
+    complete.touch()
+    return drivers
 
 
 def _clear_profraws(profile_dir: Path) -> None:
