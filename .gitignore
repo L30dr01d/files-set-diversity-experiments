@@ -1,5 +1,9 @@
 .DS_Store
-output/
+output/*
+!output/bbh/
+output/bbh/*
+!output/bbh/raw/
+output/bbh/raw/**/*.tmp
 .venv/
 __pycache__/
 *.egg-info/

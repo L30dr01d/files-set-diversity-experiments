@@ -190,3 +190,70 @@ python tools/combine_datasets.py \
 `rename_lowercase_idents` renames lowercase-starting tokens while preserving keywords and capitalized words. The combination command prefixes filenames with their source ID and writes 10 pairs (384 files each), 10 triples (576 each), and 5 four-way combinations (768 each).
 
 Set an experiment's optional `disable_reason` to a nonempty string to exclude it from CI and display the reason in the gallery. Manual runs remain available.
+
+## BBH output collection
+
+`tools/bbh.py` uses the Python standard library. Run from the repository root.
+The download command caches and verifies a [pinned BBH archive](https://github.com/suzgunmirac/BIG-Bench-Hard/tree/9ee07bd481feebf959a6b59d61ea57bdcf30964d/bbh)
+and lists task names. Dry runs and labeling work without credentials.
+
+```bash
+python3 tools/bbh.py download
+python3 tools/bbh.py collect --dry-run
+```
+
+Set `OPENROUTER_API_KEY` in the shell environment before collecting. Each
+successful completion uses a separate paid request. Start with two inputs,
+inspect the raw responses, then resume the pilot or the full collection.
+
+```bash
+python3 tools/bbh.py collect --tasks dyck_languages navigate --limit 6
+python3 tools/bbh.py label
+# Complete the two-task pilot (1,500 total completions)
+python3 tools/bbh.py collect --tasks dyck_languages navigate
+# Complete all 26 paper tasks (18,783 total, including the pilot)
+python3 tools/bbh.py collect
+python3 tools/bbh.py label
+```
+
+The default is three independent trials for each of 6,261 inputs. To change
+this, pass the same `--repeats N` to collect and label. Lower counts reuse the
+first N trials. Upstream also includes `web_of_lies`, available via `--tasks`.
+Use `--workers 1` for serial requests (default 4). Run one collector per output
+directory. A connection reset, timeout, incomplete response, malformed JSON
+or transient HTTP error restarts the affected trial from a fresh request.
+The collector retries up to three times after 2, 4 and 8 seconds, honoring
+numeric `Retry-After` headers. It logs the trial path and retry delay.
+If retries run out, rerun the command to fill missing slots. Saved trials
+are reused. A provider may charge for a request even if its response was lost,
+so `--limit` bounds new completions, not the number of HTTP attempts.
+
+Files live under ignored `output/bbh/`. Use `--root PATH` before the subcommand
+for an independent collection. Keep this directory for reproducibility.
+
+- `bbh.zip` stores the original inputs and targets. Indexes start at zero.
+- `raw/<task>/<index>-<trial>.json` stores the request body, full OpenRouter
+  response including usage, timestamp, BBH revision and identifiers. Trials
+  start at one. Dyck responses use `raw/dyck_languages/v2/` for the revised
+  prompt with an unbracketed placeholder. Collection and labeling ignore the
+  original Dyck files in its parent directory. Changed requests cannot
+  silently reuse old responses.
+- `python3 tools/bbh.py label --tasks navigate` reports input failure rate and
+  response accuracy offline and writes `labels-3-navigate.jsonl` at the default
+  repeat count. Multiple task names produce separate files and summaries.
+- `labels-N.jsonl` is rebuilt offline across the paper tasks and any collected
+  web_of_lies data. Each row gives the expected answer, per-trial grades and
+  raw paths. Incomplete inputs have null correctness ratio and failure label.
+
+The collector uses `openai/gpt-4o-mini`, temperature 1, a 1,024-token output
+limit and task-specific format instructions. These settings and three trials
+are reproduction choices. Three upstream questions split names across options,
+so those prompts request the full name. The grader takes the last occurrence of
+`The answer is` or `The final answer is`, allowing introductory text, quotes
+and backticks. For multiple-choice targets, it accepts a bare option letter
+or a leading parenthesized letter with optional text, such as `(C) Forrest Gump`.
+It rejects answers with multiple parenthesized option letters. Other answers
+must match the full target, ignoring case and whitespace variation and
+accepting compact Dyck brackets. Format errors,
+refusals and truncations count as incorrect and have distinct statuses.
+API errors leave the trial missing. An input fails below 50% correct.
