@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools==84.2.1", "wheel==0.48.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "art-filter"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy==2.4.6 ; python_version < '3.12'",
+    "numpy==2.5.2 ; python_version >= '3.12'",
+]
+
+[project.scripts]
+art-filter = 'art_filter.cli:main'
+
+[project.optional-dependencies]
+embeddings = ["sentence-transformers==6.3.0"]
+dev = ["pytest==9.1.1"]
+
+[tool.setuptools.packages.find]
+where = ["src"]

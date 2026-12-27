@@ -23,6 +23,7 @@ def test_known_experiment_types():
         {
             "mutations",
             "t5_classification",
+            "bbh_failure_discovery",
             "score_per_measure",
             "measure_per_set",
             "score_for_fastr",

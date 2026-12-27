@@ -18,6 +18,7 @@ dependencies = [
     "matplotlib==3.11.2",
     "poisson-measure",
     "ncd1-measure",
+    "art-filter",
     "levassor-measure",
     "levassor-v3",
     "levassor-v4",
@@ -31,6 +32,12 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+bbh = [
+    "art-filter[embeddings]",
+    "scipy==1.17.1 ; python_version < '3.12'",
+    "scipy==1.18.0 ; python_version >= '3.12'",
+    "seaborn==0.13.2",
+]
 fastr = ["fast-filter[fastr]"]
 
 [tool.setuptools.packages.find]
@@ -44,6 +51,7 @@ exclude = ["tools/__pycache__", "tools/mutations"]
 spreadem = { workspace = true }
 poisson-measure = { workspace = true }
 ncd1-measure = { workspace = true }
+art-filter = { workspace = true }
 levassor-measure = { workspace = true }
 levassor-v3 = { workspace = true }
 levassor-v4 = { workspace = true }
@@ -60,3 +68,4 @@ testpaths = ["tests", "tools", "spreadem/tests"]
 
 [tool.setuptools.package-data]
 experiment_runner = ["issue_rules.json"]
+"experiment_runner.bbh" = ["published.csv"]

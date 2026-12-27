@@ -257,3 +257,26 @@ must match the full target, ignoring case and whitespace variation and
 accepting compact Dyck brackets. Format errors,
 refusals and truncations count as incorrect and have distinct statuses.
 API errors leave the trial missing. An input fails below 50% correct.
+
+## 36 · BBH failure discovery
+
+This experiment replays the BBH portion of [Yoon, Feldt and Yoo, RQ1](https://arxiv.org/abs/2501.13480). It uses the [generic ART selector](tools/art-filter/README.md). Run from the repository root. Preparation requires network access for the pinned BBH archive, Python dependencies and MiniLM weights on first use. It never requests new completions.
+
+```bash
+uv sync --locked --extra bbh
+uv run --locked --extra bbh python tools/bbh.py download
+uv run --locked --extra bbh python -m experiment_runner.bbh.prepare
+HF_HUB_OFFLINE=1 uv run --locked --extra bbh python -m experiment_runner run 36_bbh_failure_discovery
+```
+
+The default process limit is the smaller of eight and the available CPU count. Append `--workers 1` for serial execution. Workers own independent tasks and reuse distance calculations across repetitions. Rerunning validates and resumes task checkpoints. The committed `datasets/bbh/pool-2025.json` freezes 100 inputs per task. For a different seed, explicitly prepare a matching manifest with `python -m experiment_runner.bbh.prepare --seed N --write-manifest` in the BBH environment and update the experiment seed. Archive old outputs before switching seeds.
+
+Under `output/36_bbh_failure_discovery/`, each of `k-10/` and `k-all/` contains Table I, Figures 2–4, individual task plots, all variant APFDs and comparisons with published values. The top-level accuracy.csv separates full and sampled populations. wilcoxon.csv gives paired two-sided tests across task means with Holm adjustment within each candidate size. The results directory stores the complete permutations, prefix counts and settings. Re-render directly without model loading in the prepared environment.
+
+```bash
+uv run --locked --extra bbh python -c 'from pathlib import Path; from experiment_runner.bbh.report import render; d=Path("output/36_bbh_failure_discovery"); render(d/"results", d)'
+```
+
+Each input fails when fewer than two of its three archived GPT-4o-mini responses pass grading. The same 100 inputs serve all methods and draws. APFD is the trapezoidal area under cumulative failure discovery on a 0–100 scale. Zero-failure tasks have undefined APFD and are excluded from paired comparisons. Random and ART use 100 repetitions. TSDm uses the Panhard DPI elimination rule once per task, starting the priority order with the last pair sorted by input ID. Table I and Figures 2–3 use full references. Figure 2 summarizes equally weighted task averages across repetitions. Figure 3 shades one sample standard deviation. Figure 4 compares task means under full and passing-only references.
+
+Interpret differences cautiously. The paper leaves several parameters unspecified, including the checkpoint and candidate size. Its Figure 3 reports 89/250 failures for Dyck and 6/250 for Navigate. Our archive has 246/250 and 22/250 respectively. The fixed sample contains 99/100 and 10/100. This limits Dyck APFD to 49.5–50.5. The published numbers come from Table I and are included for comparison only.

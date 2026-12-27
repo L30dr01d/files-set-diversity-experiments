@@ -647,6 +647,14 @@
       "title": "t5 file classification · 1-NN",
       "datasets": ["t5"],
       "tools": []
+    },
+    {
+      "id": "36_bbh_failure_discovery",
+      "type": "bbh_failure_discovery",
+      "title": "BBH failure discovery by adaptive test selection",
+      "datasets": ["bbh"],
+      "tools": [],
+      "options": {"seed": 2025}
     }
   ]
 }

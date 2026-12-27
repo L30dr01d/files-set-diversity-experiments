@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from experiment_runner.config import (
-    DEDICATED_TYPES, REPEATED_RANDOM_TYPES, T5_TYPE, TIMING_TYPE, ConfigError, Experiment, load_config,
+    BBH_TYPE, DEDICATED_TYPES, REPEATED_RANDOM_TYPES, T5_TYPE, TIMING_TYPE, ConfigError, Experiment, load_config,
 )
 from experiment_runner.plotly_figures import render, render_job_preview
 from experiment_runner.measurements import ci_measurements, measurements
@@ -86,6 +86,7 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_parser("matrix").add_argument("--ids", metavar="JSON")
     run = sub.add_parser("run")
     run.add_argument("experiment_id")
+    run.add_argument("--workers", type=int, help="BBH process limit")
     matrix = sub.add_parser("mutation-matrix")
     matrix.add_argument("experiment_id")
     matrix.add_argument("stage", choices=("filter", "execute"))
@@ -145,7 +146,12 @@ def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
             for exp in experiments:
                 if exp.disable_reason is not None:
                     continue
-                if exp.type == T5_TYPE:
+                if exp.type == BBH_TYPE:
+                    source = args.results_dir / exp.id / "results"
+                    if source.is_dir():
+                        from .bbh.report import render as render_bbh
+                        render_bbh(source, args.output_dir / exp.id, exp.options["seed"])
+                elif exp.type == T5_TYPE:
                     from experiment_runner.t5.report import render_table
 
                     render_table(exp, args.results_dir, args.output_dir)
@@ -178,6 +184,17 @@ def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
             elif not match.disable_reason:
                 _mutation_stage(args.stage, match, args.work.resolve(), args.job, root)
             return 0
+        if match.type == BBH_TYPE:
+            from .bbh.run import execute as execute_bbh
+            from .bbh.report import render as render_bbh
+            if args.workers is not None and args.workers < 1:
+                raise ConfigError("workers must be positive")
+            output = root / "output" / match.id
+            execute_bbh(root, output / "results", match.options["seed"], args.workers)
+            render_bbh(output / "results", output, match.options["seed"])
+            return 0
+        if args.workers is not None:
+            raise ConfigError("--workers applies only to BBH")
         if match.type == "mutations":
             work = root / "output" / match.id
             run_mutations(match, work, root=root)

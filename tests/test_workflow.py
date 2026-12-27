@@ -121,7 +121,7 @@ def test_all_configured_ids_assigned_exactly_once():
     configured = json.loads((ROOT / "experiments.json").read_text())["experiments"]
     assert [e["id"] for e in configured if e["type"] == "mutations"] == ["34_mutations"]
     assert sorted(ids) == sorted(
-        e["id"] for e in configured if e["type"] not in {"mutations", "t5_classification"}
+        e["id"] for e in configured if e["type"] not in {"mutations", "t5_classification", "bbh_failure_discovery"}
     )
 
 
