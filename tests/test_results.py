@@ -31,3 +31,68 @@ def test_malformed_score_cannot_become_silent_gap(tmp_path):
     write_cell(tmp_path, exp, measurements(exp)[0], "d", "t", {})
     with pytest.raises(ValueError, match="payload"):
         collect_cells(exp, tmp_path)
+
+
+@pytest.mark.parametrize("kind", ["score_per_measure", "measure_per_set"])
+def test_numbered_measurements_keep_historical_ids(tmp_path, kind):
+    from experiment_runner.measurements import Measurement
+
+    exp = Experiment("sets", kind, "Sets", ("a", "b"), ("levassor-measure", "levassor-v4"))
+    for number, dataset, column in (
+        (2, "a", "levassor-v3"), (3, "a", "levassor-v4"),
+        (4, "b", "levassor-measure"), (6, "b", "levassor-v4"),
+    ):
+        job = Measurement(f"sets.{number}", (dataset,), (column,))
+        write_cell(tmp_path, exp, job, dataset, column, {"value": number})
+
+    assert collect_cells(exp, tmp_path) == {
+        ("a", "levassor-measure"): None, ("a", "levassor-v4"): {"value": 3},
+        ("b", "levassor-measure"): {"value": 4}, ("b", "levassor-v4"): {"value": 6},
+    }
+    assert [job.id for job in measurements(exp)] == ["sets.1", "sets.3", "sets.4", "sets.6"]
+    wrong = Measurement("sets.3", ("b",), ("levassor-v4",))
+    write_cell(tmp_path / "retry", exp, wrong, "b", "levassor-v4", {"value": 6})
+    with pytest.raises(ValueError, match="coordinates"):
+        collect_cells(exp, tmp_path)
+
+
+@pytest.mark.parametrize("kind", ["score_for_pure_random", "score_for_panhard"])
+def test_retired_column_survives_resume_without_entering_aggregate(tmp_path, kind):
+    from dataclasses import replace
+    from experiment_runner.measurements import ci_measurements
+    from experiment_runner.worker import run_worker
+
+    tools = ("panhard-measure", "levassor-measure", "poisson-measure", "ncd1-measure", "levassor-v4")
+    exp = Experiment("filtered", kind, "Filtered", ("suite",), tools)
+    job = next(ci_measurements(exp))
+    old = replace(job, columns=(*tools[:-1], "levassor-v3", tools[-1]))
+    readings = {name: dict(value=i, residual=0) for i, name in enumerate(old.columns)}
+    run = dict(seed=0, steps=[dict(remaining_count=2, measures=readings)])
+    payload = {"runs": [run]} if job.seed is not None else run
+    for column in old.columns:
+        write_cell(tmp_path, exp, old, "suite", column, payload)
+    folder = tmp_path / exp.id
+    retired = folder / f"{job.id}.4.json"
+    active = folder / f"{job.id}.5.json"
+    original = retired.read_bytes(), active.read_bytes()
+    cells = collect_cells(exp, tmp_path)
+    assert set(cells) == set(job.cells())
+    data = cells["suite", "levassor-v4"]
+    step = (data["runs"][0] if job.seed is not None else data)["steps"][0]
+    assert step["measures"] == {name: readings[name] for name in tools}
+    assert (retired.read_bytes(), active.read_bytes()) == original
+
+    # A retry has the same active readings but lacks the retired measure.
+    write_cell(tmp_path / "retry", exp, job, "suite", tools[0], data)
+    assert collect_cells(exp, tmp_path) == cells
+
+    if job.seed is not None:
+        dataset = tmp_path / "datasets/suite"
+        dataset.mkdir(parents=True)
+        for name in ("a", "b"):
+            (dataset / name).touch()
+        active.unlink()
+        run_worker(exp, job, tmp_path, tmp_path)
+        assert retired.read_bytes() == original[0]
+        assert active.exists()
+        assert collect_cells(exp, tmp_path) == cells

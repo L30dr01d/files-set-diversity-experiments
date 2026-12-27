@@ -19,11 +19,11 @@ members = [
     "ci-experiments",
     "fast-filter",
     "levassor-measure",
-    "levassor-v3",
     "levassor-v4",
     "ncd1-measure",
     "panhard-filter",
     "panhard-measure",
+    "panhard-optimized",
     "poisson-measure",
     "pure-random-filter",
     "random-filter",
@@ -112,7 +112,6 @@ dependencies = [
     { name = "fast-filter" },
     { name = "kaleido" },
     { name = "levassor-measure" },
-    { name = "levassor-v3" },
     { name = "levassor-v4" },
     { name = "matplotlib" },
     { name = "ncd1-measure" },
@@ -121,6 +120,7 @@ dependencies = [
     { name = "packaging" },
     { name = "panhard-filter" },
     { name = "panhard-measure" },
+    { name = "panhard-optimized" },
     { name = "plotly" },
     { name = "poisson-measure" },
     { name = "psutil" },
@@ -151,7 +151,6 @@ requires-dist = [
     { name = "fast-filter", extras = ["fastr"], marker = "extra == 'fastr'", editable = "tools/fast-filter" },
     { name = "kaleido", specifier = "==1.5.2" },
     { name = "levassor-measure", editable = "tools/levassor-measure" },
-    { name = "levassor-v3", editable = "tools/levassor-v3" },
     { name = "levassor-v4", editable = "tools/levassor-v4" },
     { name = "matplotlib", specifier = "==3.11.2" },
     { name = "ncd1-measure", editable = "tools/ncd1-measure" },
@@ -160,6 +159,7 @@ requires-dist = [
     { name = "packaging", specifier = "==26.3" },
     { name = "panhard-filter", editable = "tools/panhard-filter" },
     { name = "panhard-measure", editable = "tools/panhard-measure" },
+    { name = "panhard-optimized", editable = "tools/panhard-optimized" },
     { name = "plotly", specifier = "==7.2.0" },
     { name = "poisson-measure", editable = "tools/poisson-measure" },
     { name = "psutil", specifier = "==7.2.2" },
@@ -938,30 +938,6 @@ requires-dist = [{ name = "pytest", marker = "extra == 'dev'", specifier = "==9.
 provides-extras = ["dev"]
 
 [[package]]
-name = "levassor-v3"
-version = "0.1.0"
-source = { editable = "tools/levassor-v3" }
-dependencies = [
-    { name = "levassor-measure" },
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "numpy", version = "2.5.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-]
-
-[package.optional-dependencies]
-dev = [
-    { name = "pytest" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "levassor-measure", editable = "tools/levassor-measure" },
-    { name = "numpy", marker = "python_full_version < '3.12'", specifier = "==2.4.6" },
-    { name = "numpy", marker = "python_full_version >= '3.12'", specifier = "==2.5.2" },
-    { name = "pytest", marker = "extra == 'dev'", specifier = "==9.1.1" },
-]
-provides-extras = ["dev"]
-
-[[package]]
 name = "levassor-v4"
 version = "0.1.0"
 source = { editable = "tools/levassor-v4" }
@@ -1705,6 +1681,26 @@ dev = [
 
 [package.metadata]
 requires-dist = [{ name = "pytest", marker = "extra == 'dev'", specifier = "==9.1.1" }]
+provides-extras = ["dev"]
+
+[[package]]
+name = "panhard-optimized"
+version = "0.1.0"
+source = { editable = "tools/panhard-optimized" }
+dependencies = [
+    { name = "panhard-filter" },
+]
+
+[package.optional-dependencies]
+dev = [
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "panhard-filter", editable = "tools/panhard-filter" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = "==9.1.1" },
+]
 provides-extras = ["dev"]
 
 [[package]]

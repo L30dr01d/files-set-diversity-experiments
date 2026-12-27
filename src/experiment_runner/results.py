@@ -2,12 +2,13 @@
 
 import json
 import math
+from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from .config import Experiment, REPEATED_RANDOM_TYPES, TIMING_TYPE, random_seeds
-from .measurements import Measurement, ci_measurements, measurements
+from .measurements import RETIRED_MEASURE, Measurement, checkpoint_columns, ci_measurements, measurements
 
 
 def subset_digest(paths):
@@ -16,7 +17,10 @@ def subset_digest(paths):
 
 
 def cell_path(directory: Path, experiment: Experiment, job: Measurement, dataset: str, column: str) -> Path:
-    position = job.datasets.index(dataset) * len(job.columns) + job.columns.index(column)
+    columns = job.columns
+    if experiment.type in ("score_for_panhard", "score_for_pure_random"):
+        columns = checkpoint_columns(columns)
+    position = job.datasets.index(dataset) * len(columns) + columns.index(column)
     return directory / experiment.id / f"{job.id}.{position}.json"
 
 
@@ -160,9 +164,15 @@ def validate_payload(experiment, column, data):
             for scorer in experiment.tools:
                 score(data[str(budget)]["measures"][scorer])
     elif kind == TIMING_TYPE:
-        if column == "fast" and (data["preparation_seconds"] is None) != (data["filter_seconds"] is None):
-            raise ValueError("incomplete FAST timing")
-        for field in (("panhard_seconds",) if column == "panhard" else ("preparation_seconds", "filter_seconds")):
+        if column == "fast":
+            fields = ("preparation_seconds", "filter_seconds")
+            if (data["preparation_seconds"] is None) != (data["filter_seconds"] is None):
+                raise ValueError("incomplete FAST timing")
+        elif column in ("panhard", "panhard-optimized"):
+            fields = ("panhard_seconds",)
+        else:
+            raise ValueError(f"unknown timing tool: {column}")
+        for field in fields:
             value = data[field]
             if value is None:
                 continue
@@ -273,10 +283,16 @@ def _merge_fast_coverage(dataset, found):
 
 
 def collect_cells(experiment: Experiment, directory: Path, *, job: Measurement | None = None) -> dict:
-    jobs = measurements(experiment)
+    # Validate even retired coordinates against the original layout, but never
+    # return their cells or compare their embedded readings across retries.
+    layout = experiment
+    if experiment.type in ("score_per_measure", "measure_per_set", "score_for_panhard", "score_for_pure_random"):
+        layout = replace(experiment, tools=checkpoint_columns(experiment.tools))
+    retired = set(layout.tools) - set(experiment.tools)
+    jobs = measurements(layout)
     split_fast = experiment.type == "coverage_with_filter_fast" and experiment.parallelize
     if experiment.type == "score_for_pure_random" or split_fast:
-        jobs.extend(ci_measurements(experiment))
+        jobs.extend(ci_measurements(layout))
     expected = {}
     for measurement in jobs:
         for cell in measurement.cells():
@@ -295,9 +311,15 @@ def collect_cells(experiment: Experiment, directory: Path, *, job: Measurement |
             key = dataset, result_column
             if key not in expected or (not legacy and record.get("measurement") not in expected[key]):
                 raise ValueError(f"unexpected result coordinates in {path}")
+            if result_column in retired:
+                continue
             if value is not None and not isinstance(value, dict):
                 raise ValueError(f"invalid result in {path}")
             try:
+                if retired and experiment.type in ("score_for_panhard", "score_for_pure_random"):
+                    for run in seed_runs(value):
+                        for step in run["steps"] or ():
+                            step["measures"].pop(RETIRED_MEASURE, None)
                 validate_payload(experiment, result_column, value)
                 if not legacy and value is not None:
                     seed = expected[key][record["measurement"]].seed
@@ -314,4 +336,4 @@ def collect_cells(experiment: Experiment, directory: Path, *, job: Measurement |
         if job is not None:
             return {key: found.get(key) for key in job.cells()}
         return {(ds, "coverage"): _merge_fast_coverage(ds, found) for ds in experiment.datasets}
-    return {key: found.get(key) for key in expected}
+    return {key: found.get(key) for key in expected if key[1] not in retired}

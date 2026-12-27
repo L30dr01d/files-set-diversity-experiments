@@ -13,10 +13,10 @@ FILTER_COLORS = {
 }
 MEASURE_COLORS = {
     "panhard-measure": COLORS[0],
+    "panhard-optimized": COLORS[4],
     "levassor-measure": COLORS[1],
     "poisson-measure": COLORS[2],
     "ncd1-measure": COLORS[3],
-    "levassor-v3": COLORS[9],
     "levassor-v4": COLORS[6],
 }
 

@@ -38,7 +38,6 @@
         "levassor-measure",
         "poisson-measure",
         "ncd1-measure",
-        "levassor-v3",
         "levassor-v4"
       ]
     },
@@ -132,7 +131,6 @@
       ],
       "tools": [
         "levassor-measure",
-        "levassor-v3",
         "levassor-v4"
       ]
     },
@@ -194,7 +192,6 @@
         "levassor-measure",
         "poisson-measure",
         "ncd1-measure",
-        "levassor-v3",
         "levassor-v4"
       ]
     },
@@ -315,7 +312,6 @@
         "levassor-measure",
         "poisson-measure",
         "ncd1-measure",
-        "levassor-v3",
         "levassor-v4"
       ]
     },
@@ -403,7 +399,6 @@
         "levassor-measure",
         "poisson-measure",
         "ncd1-measure",
-        "levassor-v3",
         "levassor-v4"
       ]
     },
@@ -432,7 +427,6 @@
         "levassor-measure",
         "poisson-measure",
         "ncd1-measure",
-        "levassor-v3",
         "levassor-v4"
       ]
     },
@@ -576,7 +570,7 @@
       "id": "30_timing_panhard_vs_fast_adequate",
       "type": "timing_panhard_vs_fast_adequate",
       "options": {"ranking": "rni"},
-      "title": "Panhard and FAST line-adequate filtering time",
+      "title": "Optimized Panhard RNI, FAST line-adequate and original Panhard RNI filtering time",
       "datasets": ["001_random_sv_50", "018_duplicates_001_sv_100", "009_random_sv_150"],
       "tools": []
     },
@@ -599,7 +593,6 @@
         "levassor-measure",
         "poisson-measure",
         "ncd1-measure",
-        "levassor-v3",
         "levassor-v4"
       ]
     },
@@ -655,6 +648,32 @@
       "datasets": ["bbh"],
       "tools": [],
       "options": {"seed": 2025}
+    },
+    {
+      "id": "37_panhard_vs_panhard_optimized",
+      "type": "measure_per_set",
+      "title": "Original and optimized Panhard scores and evaluation times",
+      "datasets": [
+        "001_random_sv_50",
+        "002_caesar_001_50",
+        "003_different_sv_subjective_50",
+        "004_similar_sv_subjective_50",
+        "005_random_sv_50",
+        "008_duplicates_sv_25x2_50",
+        "017_different_sv_cut_from_003_10",
+        "020_similar_sv_cut_from_004_10",
+        "021_duplicates_sv_5x2_cut_from_004_10",
+        "016_algos_java_1_task_10_variants_10",
+        "022_algos_5_tasks_3_variants_15",
+        "023_algos_10_tasks_3_variants_30",
+        "015_algos_java_10_tasks_1_variant_10",
+        "024_algos_15_tasks_1_variants_15",
+        "006_random_otk_50"
+      ],
+      "tools": [
+        "panhard-measure",
+        "panhard-optimized"
+      ]
     }
   ]
 }

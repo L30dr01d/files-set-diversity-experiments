@@ -13,7 +13,7 @@ def test_catalog_groups():
     for exp in experiments:
         prefix = int(exp.id[:2])
         groups[(prefix > 4) + (prefix > 17)].append(exp.id)
-    assert [len(matrix_payload(experiments, ids)["include"]) for ids in groups] == [24, 10, 99]
+    assert [len(matrix_payload(experiments, ids)["include"]) for ids in groups] == [24, 10, 100]
     assert [exp.id[:2] for exp in experiments if exp.parallelize] == ["03", "16", "20", "20", "21", "21", "25", "31"]
     assert matrix_payload(experiments, ["16_deptycheck"]) == {"include": []}
     assert matrix_payload(experiments, []) == {"include": []}
@@ -22,15 +22,16 @@ def test_catalog_groups():
             matrix_payload(experiments, invalid)
 
 
-def test_levassor_v3_experiments():
+def test_levassor_v4_experiments():
     from experiment_runner.paths import load_score
     from experiment_runner.plotting import RESIDUAL_COLOR, tool_color
 
-    assert callable(load_score("levassor-v3"))
+    assert callable(load_score("levassor-measure"))
     assert callable(load_score("levassor-v4"))
     experiments = load_config(Path(__file__).resolve().parents[1])
-    selected = [exp for exp in experiments if "levassor-v3" in exp.tools]
-    assert selected == [exp for exp in experiments if "levassor-v4" in exp.tools]
+    assert all("levassor-v3" not in exp.tools for exp in experiments)
+    assert len([e for e in experiments if "levassor-v4" in e.tools]) == 7
+    selected = [exp for exp in experiments if "levassor-v4" in exp.tools]
     assert {exp.id for exp in selected} == {
         "01_different_sv_sets",
         "07_dataset_time",
@@ -48,9 +49,8 @@ def test_levassor_v3_experiments():
     assert "075_pure_random_100" in datasets["31"]
     for exp in selected:
         colors = {tool: tool_color(tool, i) for i, tool in enumerate(exp.tools)}
-        assert colors.pop("levassor-v3") == "#17becf"
         assert colors.pop("levassor-v4") == "#e377c2"
-        assert "#17becf" not in {*colors.values(), RESIDUAL_COLOR}
+        assert "#e377c2" not in {*colors.values(), RESIDUAL_COLOR}
 
 
 @pytest.mark.parametrize("kind", ["score_for_fastr", "score_for_random_filter", "score_for_panhard"])
@@ -104,7 +104,7 @@ def test_timing_matrix_identifies_workers_that_need_analyzers():
     assert row["timing_tool"] == "fast"
     split = replace(exp, parallelize=True)
     assert [row["timing_tool"] for row in matrix_payload([split])["include"]] == [
-        "panhard", "fast", "panhard", "fast"
+        "panhard-optimized", "fast", "panhard", "panhard-optimized", "fast", "panhard"
     ]
 
 

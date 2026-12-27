@@ -7,7 +7,7 @@ import signal
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 from experiment_runner.analyzer_coverage import (
@@ -266,24 +266,29 @@ def default_run_file(analyzer: str, source: Path, profile_dir: Path, *, capture=
 COVERAGE_EXPORT_OPTIONS = ("-ignore-filename-regex=^/usr/|obj_dir", "-num-threads=1")
 
 
+def _merge_profiles(inputs: Sequence[Path], directory: Path) -> Path:
+    profdata = directory / "merged.profdata"
+    profile_list = directory / "profiles.txt"
+    if inputs:
+        # Large draws can exceed the operating system's command length limit.
+        with profile_list.open("w", encoding="utf-8") as stream:
+            for path in inputs:
+                # An explicit weight preserves commas in the profile filename.
+                stream.write(f"1,{path}\n")
+        arguments = ["-f", str(profile_list)]
+    else:
+        # LLVM accepts empty text profiles, including versions without -empty-profile.
+        profile_list.write_bytes(b"")
+        arguments = [str(profile_list)]
+    subprocess.run(["llvm-profdata", "merge", "-sparse", *arguments, "-o", str(profdata)], check=True)
+    return profdata
+
+
 def _export_command(images: Sequence[Path], profraws: Sequence[Path], directory: Path) -> list[str]:
     command = ["llvm-cov", "export", str(images[0])]
     for image in images[1:]:
         command.extend(["-object", str(image)])
-    profdata = directory / "merged.profdata"
-    profile_list = directory / "profiles.txt"
-    if profraws:
-        # Large draws can exceed the operating system's command length limit.
-        with profile_list.open("w", encoding="utf-8") as stream:
-            for path in profraws:
-                # An explicit weight preserves commas in the profile filename.
-                stream.write(f"1,{path}\n")
-        inputs = ["-f", str(profile_list)]
-    else:
-        # LLVM accepts empty text profiles, including versions without -empty-profile.
-        profile_list.write_bytes(b"")
-        inputs = [str(profile_list)]
-    subprocess.run(["llvm-profdata", "merge", "-sparse", *inputs, "-o", str(profdata)], check=True)
+    profdata = _merge_profiles(profraws, directory)
     command.extend(["-instr-profile", str(profdata)])
     return [*command, *COVERAGE_EXPORT_OPTIONS]
 
@@ -307,6 +312,49 @@ def _summary(images: Sequence[Path], profraws: Sequence[Path], directory: Path) 
     return json.loads(result.stdout)
 
 
+def _source_raws(
+    analyzer: str, source: Path, raw_dir: Path, executable: Path, timeout: float,
+) -> list[Path]:
+    print(f"coverage: {analyzer} {source.name}", file=sys.stderr, flush=True)
+    if not _profile_source(analyzer, source, raw_dir, executable, timeout=timeout):
+        print(
+            f"warning: {analyzer} {source.name} timed out after {timeout:g}s",
+            file=sys.stderr, flush=True,
+        )
+        return []
+    raws = sorted(raw_dir.glob("*.profraw"))
+    if not raws:
+        raise RuntimeError(f"{analyzer} produced no profile for {source}")
+    return raws
+
+
+def prepare_profiles(
+    analyzer: str, sources: Sequence[Path], directory: Path, timeout: float,
+) -> dict[Path, Path | None]:
+    """Keep one indexed profile per source, or None after a timeout."""
+    executable, _ = _analyzer_images(analyzer)
+    profiles = {}
+    for index, source in enumerate(sources):
+        source = source.resolve()
+        destination = directory / str(index)
+        destination.mkdir(parents=True)
+        with tempfile.TemporaryDirectory(dir=destination) as scratch:
+            raws = _source_raws(analyzer, source, Path(scratch), executable, timeout)
+            profiles[source] = _merge_profiles(raws, destination) if raws else None
+    return profiles
+
+
+def summarize_profiles(
+    analyzer: str, sources: Sequence[Path], profiles: Mapping[Path, Path | None], directory: Path,
+) -> dict[str, float]:
+    """Merge the available profiles of this subset independently of all other steps."""
+    _, images = _analyzer_images(analyzer)
+    inputs = [path for source in sources if (path := profiles[source.resolve()]) is not None]
+    directory.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=directory) as scratch:
+        return _summary(list(images.values()), inputs, Path(scratch))
+
+
 def default_run_set(
     analyzer: str, sources: Sequence[Path], profile_dir: Path, timeout: float
 ) -> dict[str, float]:
@@ -317,16 +365,5 @@ def default_run_set(
         for index, source in enumerate(sources):
             raw_dir = Path(draw) / str(index)
             raw_dir.mkdir()
-            print(f"coverage: {analyzer} {source.name}", file=sys.stderr, flush=True)
-            completed = _profile_source(analyzer, source, raw_dir, executable, timeout=timeout)
-            if completed:
-                raws = sorted(raw_dir.glob("*.profraw"))
-                if not raws:
-                    raise RuntimeError(f"{analyzer} produced no profile for {source}")
-                profraws.extend(raws)
-            else:
-                print(
-                    f"warning: {analyzer} {source.name} timed out after {timeout:g}s",
-                    file=sys.stderr, flush=True,
-                )
+            profraws.extend(_source_raws(analyzer, source, raw_dir, executable, timeout))
         return _summary(list(images.values()), profraws, Path(draw))

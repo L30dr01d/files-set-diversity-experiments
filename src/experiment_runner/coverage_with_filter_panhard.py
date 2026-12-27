@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import tempfile
+from contextlib import ExitStack
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -10,7 +12,8 @@ from experiment_runner.instrumented_analyzers import (
     DESIGN_TIMEOUT_SECONDS,
     RunSet,
     default_run_set,
-    ensure_analyzers,
+    prepare_profiles,
+    summarize_profiles,
 )
 from experiment_runner.plotting import RESIDUAL_COLOR, first_decrease_position, plot_residual, tool_color
 from experiment_runner.paths import dataset_dir
@@ -35,9 +38,6 @@ def run_coverage_with_filter_panhard(
     timeout: float = DESIGN_TIMEOUT_SECONDS,
     filter_timeout: float = SCORE_TIMEOUT_SECONDS,
 ) -> dict:
-    if run_set is default_run_set:
-        ensure_analyzers()
-
     results = {}
     for dataset in experiment.datasets:
         directory = dataset_dir(root, dataset)
@@ -50,17 +50,29 @@ def run_coverage_with_filter_panhard(
             continue
 
         steps = []
-        for index, step in enumerate(trace.steps):
-            coverage = {}
-            for tool, _, _ in ANALYZERS:
-                profile_dir = output_dir / "profiles" / experiment.id / dataset / str(index) / tool
-                coverage[tool] = run_set(tool, step.remaining, profile_dir, timeout)
-            steps.append({
-                "remaining_count": step.remaining_count,
-                "score": step.score,
-                "residual": step.residual,
-                "coverage": coverage,
-            })
+        with ExitStack() as stack:
+            if run_set is default_run_set:
+                scratch = Path(stack.enter_context(tempfile.TemporaryDirectory()))
+                profiles = {
+                    tool: prepare_profiles(tool, paths, scratch / tool, timeout)
+                    for tool, _, _ in ANALYZERS
+                }
+            for index, step in enumerate(trace.steps):
+                coverage = {}
+                for tool, _, _ in ANALYZERS:
+                    if run_set is default_run_set:
+                        coverage[tool] = summarize_profiles(
+                            tool, step.remaining, profiles[tool], scratch / "reports",
+                        )
+                    else:
+                        profile_dir = output_dir / "profiles" / experiment.id / dataset / str(index) / tool
+                        coverage[tool] = run_set(tool, step.remaining, profile_dir, timeout)
+                steps.append({
+                    "remaining_count": step.remaining_count,
+                    "score": step.score,
+                    "residual": step.residual,
+                    "coverage": coverage,
+                })
 
         results[dataset] = {"stop_count": trace.stop_count, "steps": steps}
 

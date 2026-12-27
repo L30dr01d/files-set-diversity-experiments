@@ -75,7 +75,8 @@ jobs:
           "30_timing_panhard_vs_fast_adequate",
           "31_score_for_pure_random",
           "32_coverage_with_filter_pure_random",
-          "33_issues_after_filter_pure_random"
+          "33_issues_after_filter_pure_random",
+          "37_panhard_vs_panhard_optimized"
         ]
 
   mutations:

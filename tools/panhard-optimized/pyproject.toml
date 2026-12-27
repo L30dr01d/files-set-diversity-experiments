@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools==84.2.1", "wheel==0.48.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "panhard-optimized"
+version = "0.1.0"
+description = "In-process Panhard scoring and filtering with raw LZMA2."
+requires-python = ">=3.11"
+dependencies = ["panhard-filter"]
+
+[project.optional-dependencies]
+dev = ["pytest==9.1.1"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.uv.sources]
+panhard-filter = { workspace = true }

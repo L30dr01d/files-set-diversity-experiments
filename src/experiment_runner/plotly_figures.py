@@ -8,6 +8,7 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
 from .config import TIMING_TYPE
+from .measurements import TIMING_COLUMNS
 from .coverage_with_filter_fast import BUDGET_PERCENTS, GOALS, PLOT_ROWS
 from .plotting import ADJUSTED_COLOR, ADJUSTED_LABEL, adjusted_scores
 from .plotting import FILTER_COLORS, RESIDUAL_COLOR, first_decrease_position, peak_position, tool_color
@@ -48,8 +49,7 @@ def _coverage_box(values, category, analyzer, color):
 
 
 def _timing_figure(exp, cells):
-    datasets = [dataset for dataset in exp.datasets if any((dataset, tool) in cells for tool in ("panhard", "fast"))]
-    panhard = [(cells.get((dataset, "panhard")) or {}).get("panhard_seconds") for dataset in datasets]
+    datasets = [dataset for dataset in exp.datasets if any((dataset, tool) in cells for tool in TIMING_COLUMNS)]
     fast = [cells.get((dataset, "fast")) or {} for dataset in datasets]
     preparation = [row.get("preparation_seconds") for row in fast]
     selection = [row.get("filter_seconds") for row in fast]
@@ -61,24 +61,31 @@ def _timing_figure(exp, cells):
 
     fig = go.Figure()
     tools = {tool for _, tool in cells}
-    if "panhard" in tools:
-        fig.add_bar(name=f"Panhard {exp.options['ranking'].upper()}", x=datasets, y=panhard,
-                    marker_color=FILTER_COLORS[exp.options["ranking"]],
-                    offsetgroup="panhard", text=labels(panhard), textposition="outside", cliponaxis=False)
-    if "fast" in tools:
-        fig.add_bar(name="FAST · coverage and preparation", x=datasets, y=preparation, offsetgroup="fast")
-        fig.add_bar(name="FAST · filtering", x=datasets, y=selection, offsetgroup="fast",
-                    marker_color=FILTER_COLORS["adequate"],
-                    text=labels(totals), textposition="outside", cliponaxis=False)
-    missing = sum(
-        value is None and (dataset, tool) in cells
-        for tool, values in (("panhard", panhard), ("fast", totals))
-        for dataset, value in zip(datasets, values, strict=True)
-    )
+    missing = 0
+    maximum = 0
+    for tool in TIMING_COLUMNS:
+        if tool not in tools:
+            continue
+        if tool == "fast":
+            values = totals
+            fig.add_bar(name="FAST · coverage and preparation", x=datasets, y=preparation, offsetgroup=tool)
+            fig.add_bar(name="FAST · filtering", x=datasets, y=selection, offsetgroup=tool,
+                        marker_color=FILTER_COLORS["adequate"],
+                        text=labels(totals), textposition="outside", cliponaxis=False)
+        else:
+            values = [(cells.get((dataset, tool)) or {}).get("panhard_seconds") for dataset in datasets]
+            ranking = exp.options["ranking"]
+            color = FILTER_COLORS[ranking] if tool == "panhard" else tool_color(tool, 0)
+            fig.add_bar(name=f"{tool}-{ranking}", x=datasets, y=values, marker_color=color,
+                        offsetgroup=tool, text=labels(values), textposition="outside", cliponaxis=False)
+        for dataset, value in zip(datasets, values, strict=True):
+            if value is not None:
+                maximum = max(maximum, value)
+            elif (dataset, tool) in cells:
+                missing += 1
     title = exp.title + (f" ({missing} missing)" if missing else "")
     fig.update_layout(title=title, barmode="stack", yaxis_title="Elapsed time (seconds)",
                       xaxis_title="Dataset", legend=dict(orientation="h", y=-0.3))
-    maximum = max((v for v in (*panhard, *totals) if v is not None), default=1)
     numeric_ticks(fig.layout.yaxis, [0, maximum or 1])
     return format_figure(fig)
 

@@ -20,13 +20,13 @@ dependencies = [
     "ncd1-measure",
     "art-filter",
     "levassor-measure",
-    "levassor-v3",
     "levassor-v4",
     "fast-filter",
     "random-filter",
     "pure-random-filter",
     "panhard-measure",
     "panhard-filter",
+    "panhard-optimized",
     "kaleido==1.5.2",
     "cwm",
 ]
@@ -53,13 +53,13 @@ poisson-measure = { workspace = true }
 ncd1-measure = { workspace = true }
 art-filter = { workspace = true }
 levassor-measure = { workspace = true }
-levassor-v3 = { workspace = true }
 levassor-v4 = { workspace = true }
 fast-filter = { workspace = true }
 pure-random-filter = { workspace = true }
 random-filter = { workspace = true }
 panhard-measure = { workspace = true }
 panhard-filter = { workspace = true }
+panhard-optimized = { workspace = true }
 cwm = { git = "https://github.com/DepTyCheck/cwm", rev = "febe1701aefc22c93eddd419a3cc1746b35a6cdc" }
 
 [tool.pytest.ini_options]

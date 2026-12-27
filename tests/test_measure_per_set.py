@@ -1,9 +1,41 @@
+import os
 from pathlib import Path
 from xml.etree import ElementTree
 
-from experiment_runner.config import Experiment
+import pytest
+
+from experiment_runner.config import Experiment, load_config
 from experiment_runner.measure_per_set import plot_bars, run_measure_per_set
+from experiment_runner.measurements import measurements
+from experiment_runner.paths import dataset_dir, load_score
 from experiment_runner.timeout import hang_score, raise_score
+
+ROOT = Path(__file__).resolve().parents[1]
+COMPARISON = "37_panhard_vs_panhard_optimized"
+
+
+def test_panhard_comparison() -> None:
+    experiments = {exp.id: exp for exp in load_config(ROOT)}
+    exp = experiments[COMPARISON]
+    sv = experiments["01_different_sv_sets"]
+    java = experiments["00_algo_similar_vs_diverse"]
+    assert exp.type == "measure_per_set"
+    assert exp.datasets == sv.datasets + java.datasets + ("006_random_otk_50",)
+    assert exp.tools == ("panhard-measure", "panhard-optimized")
+    assert len(measurements(exp)) == 30
+    assert not exp.parallelize
+
+
+@pytest.mark.skipif(
+    os.environ.get("RUN_PANHARD_COMPARISON") != "1",
+    reason="slow comparison on all fifteen real datasets",
+)
+def test_comparison_scores() -> None:
+    exp = next(exp for exp in load_config(ROOT) if exp.id == COMPARISON)
+    original, optimized = map(load_score, exp.tools)
+    for dataset in exp.datasets:
+        directory = dataset_dir(ROOT, dataset)
+        assert original(directory) == optimized(directory), dataset
 
 
 def test_run_prints_tables_and_writes_png(tmp_path: Path, capsys) -> None:
@@ -122,12 +154,13 @@ def test_plot_bars_uses_pinned_measure_colors() -> None:
         type="measure_per_set",
         title="Viewer title",
         datasets=("ds_one",),
-        tools=("levassor-measure", "panhard-measure"),
+        tools=("levassor-measure", "panhard-measure", "panhard-optimized"),
     )
     results = {
         "ds_one": {
             "levassor-measure": {"value": 0.25, "seconds": 1.0},
             "panhard-measure": {"value": 0.40, "seconds": 1.0},
+            "panhard-optimized": {"value": 0.40, "seconds": 0.5},
         },
     }
     fig = plot_bars(results, experiment)
@@ -135,6 +168,7 @@ def test_plot_bars_uses_pinned_measure_colors() -> None:
         colors = [patch.get_facecolor() for patch in fig.axes[0].patches]
         assert to_rgba(colors[0]) == to_rgba("C1")
         assert to_rgba(colors[1]) == to_rgba("C0")
+        assert to_rgba(colors[2]) == to_rgba("C4")
     finally:
         plt.close(fig)
 
