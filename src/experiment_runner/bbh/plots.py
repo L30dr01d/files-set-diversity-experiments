@@ -85,18 +85,18 @@ def boxes(ax, values):
     ax.legend(loc="upper left")
 
 
-def curve(ax, name, values, n):
+def curve(ax, name, values, n, tests):
     for m, color in COLORS.items():
         if not n:
             ax.text(0.5, 0.5, "No failures", transform=ax.transAxes, ha="center")
             break
         y, sd = values[m]["mean"], values[m]["sd"]
-        x = np.arange(len(y))
+        x = np.linspace(0, 100, len(y))
         ax.plot(x, y, color=color, label=LABELS[m], lw=0.95)
         if m != "tsdm":
             ax.fill_between(x, y - sd, y + sd, color=color, alpha=0.18, lw=0)
     ax.set(xlabel="percentage_N", ylabel="percentage_detected_failures")
-    ax.set_title(f"{name} (failures={n}, tests=100)", fontsize=10, wrap=True)
+    ax.set_title(f"{name} (failures={n}, tests={tests})", fontsize=10, wrap=True)
     if n:
         ax.legend(title="method_type", loc="lower right", fontsize=8, title_fontsize=8)
 
@@ -127,7 +127,7 @@ def violins(ax, values):
     ax.set(xlabel="APFD", ylabel="distance_function", xlim=(0, 100))
 
 
-def draw(data, paper, failures, folder):
+def draw(data, paper, totals, folder):
     import matplotlib
 
     matplotlib.use("Agg")
@@ -141,7 +141,7 @@ def draw(data, paper, failures, folder):
     save(fig, folder / "fig-2")
     fig, axs = plt.subplots(1, 2, figsize=(9, 4.25))
     for ax, name in zip(axs, ["dyck_languages", "navigate"]):
-        curve(ax, name, data["curves"][name], failures[name])
+        curve(ax, name, data["curves"][name], *totals[name])
     save(fig, folder / "fig-3")
     fig, ax = plt.subplots(figsize=(8, 3.55))
     violins(ax, data["violins"])
@@ -149,5 +149,5 @@ def draw(data, paper, failures, folder):
     (folder / "tasks").mkdir(exist_ok=True)
     for name, values in data["curves"].items():
         fig, ax = plt.subplots(figsize=(5.7, 4.4))
-        curve(ax, name, values, failures[name])
+        curve(ax, name, values, *totals[name])
         save(fig, folder / "tasks" / name)

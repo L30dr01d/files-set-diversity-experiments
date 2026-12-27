@@ -5,7 +5,6 @@ import runpy
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
-from random import Random
 
 import numpy as np
 from art_filter.distances import MODEL, REV, encode
@@ -20,12 +19,6 @@ class Pool:
     ratios: dict[str, float]
     counts: dict
     digest: str
-
-
-def sample(records: list[dict], seed: int) -> list[int]:
-    rows = sorted(records, key=lambda r: r["index"])
-    chosen = Random(f"36:{seed}:{rows[0]['task']}").sample(rows, 100)
-    return sorted(r["index"] for r in chosen)
 
 
 def verify(row, target, trials, ratio):
@@ -54,7 +47,7 @@ def _counts(rows):
     )
 
 
-def load(root: Path, seed: int, *, write_manifest=False) -> list[Pool]:
+def load(root: Path) -> list[Pool]:
     api = runpy.run_path(str(root / "tools/bbh.py"))
     cache = root / "output/bbh"
     data = api["dataset"](cache)
@@ -62,7 +55,13 @@ def load(root: Path, seed: int, *, write_manifest=False) -> list[Pool]:
     raw = (cache / "labels-3.jsonl").read_bytes()
     rows = list(map(json.loads, raw.splitlines()))
     labels = {(r["task"], r["index"]): r for r in rows}
-    if len(data) != 26 or len(rows) != 6261 or len(labels) != len(rows):
+    expected = {(task, i) for task, examples in data.items() for i in range(len(examples))}
+    if (
+        len(data) != 26
+        or len(rows) != 6261
+        or labels.keys() != expected
+        or len(labels) != len(rows)
+    ):
         raise ValueError("expected 26 tasks and 6261 unique BBH inputs")
     digest = sha256(raw)
     for path, record, target in api["slots"](cache, data, 3):
@@ -77,23 +76,15 @@ def load(root: Path, seed: int, *, write_manifest=False) -> list[Pool]:
         if trial == 3:
             verify(labels[task, index], target, trials, sum(t["correct"] for t in trials) / 3)
 
-    pools, manifest = [], {}
+    pools = []
     for task, examples in sorted(data.items()):
         records = [labels[task, i] for i in range(len(examples))]
-        indices = sample(records, seed)
-        items = {f"{i:04}": examples[i]["input"].encode() for i in indices}
-        ratios = {k: records[int(k)]["correctness_ratio"] for k in items}
-        manifest[task] = {k: sha256(v).hexdigest() for k, v in items.items()}
-        counts = dict(original=_counts(records), sample=_counts([records[i] for i in indices]))
+        items = {f"{i:04}": example["input"].encode() for i, example in enumerate(examples)}
+        ratios = {f"{i:04}": row["correctness_ratio"] for i, row in enumerate(records)}
         fingerprint = digest.copy()
-        fingerprint.update(json.dumps(manifest[task]).encode())
+        fingerprint.update(json.dumps([task, examples], sort_keys=True).encode())
+        counts = dict(original=_counts(records))
         pools.append(Pool(task, items, ratios, counts, fingerprint.hexdigest()))
-    file = root / f"datasets/bbh/pool-{seed}.json"
-    if write_manifest:
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text(json.dumps(manifest, indent=2) + "\n")
-    if not file.exists() or json.loads(file.read_text()) != manifest:
-        raise ValueError(f"missing or changed sample manifest {file}")
     return pools
 
 

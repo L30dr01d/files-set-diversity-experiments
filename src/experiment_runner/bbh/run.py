@@ -95,7 +95,7 @@ def execute(root: Path, results: Path, seed: int, workers: int | None = None) ->
         workers = min(8, getattr(os, "process_cpu_count", os.cpu_count)() or 1)
     if workers < 1:
         raise ValueError("workers must be positive")
-    pools = load(root, seed)
+    pools = load(root)
     paths = embeddings(pools, results.parent / "embeddings")
     results.mkdir(parents=True, exist_ok=True)
     jobs, expected = [], {}
@@ -104,6 +104,13 @@ def execute(root: Path, results: Path, seed: int, workers: int | None = None) ->
         expected[pool.task] = metadata(*args)
         if not reusable(results / f"{pool.task}.json", expected[pool.task]):
             jobs.append(args)
+
+    # TSDm compresses almost the whole remaining pool for each elimination candidate.
+    def estimated_work(job):
+        items = job[0].items
+        return len(items) ** 2 * sum(map(len, items.values()))
+
+    jobs.sort(key=estimated_work, reverse=True)
     workers = min(workers, len(jobs))
     print(f"{len(jobs)} pending tasks, {workers} workers", flush=True)
     if jobs:

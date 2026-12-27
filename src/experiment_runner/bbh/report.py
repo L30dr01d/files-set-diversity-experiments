@@ -40,7 +40,8 @@ def summarize(tasks: list[dict]) -> dict:
                     mean=values.mean(axis=0), sd=values.std(axis=0, ddof=int(len(rows) > 1))
                 )
                 for budget, groups in boxes.items():
-                    groups[method].append(values[:, budget])
+                    prefix = budget * (values.shape[1] - 1) // 100
+                    groups[method].append(values[:, prefix])
     for groups in boxes.values():
         for method, values in groups.items():
             groups[method] = np.mean(values, axis=0).tolist()
@@ -71,6 +72,7 @@ def read_tasks(results, names, expected_seed=None):
         recorded = data["settings"]
         seed = recorded.get("seed")
         supported = settings(seed)
+        counts = data["counts"].get("original", {})
         if (
             type(seed) is not int
             or (expected_seed is not None and seed != expected_seed)
@@ -80,7 +82,9 @@ def read_tasks(results, names, expected_seed=None):
                 recorded[k] != supported[k] for k in ("schema", "threshold", "model", "revision")
             )
             or data["task"] != name
-            or len(data["ids"]) != 100
+            or counts.get("inputs") != len(data["ids"])
+            or counts.get("failures") != len(data["failed"])
+            or data["ids"] != [f"{i:04}" for i in range(len(data["ids"]))]
             or (tasks and recorded != tasks[0]["settings"])
         ):
             raise ValueError(f"mixed or unsupported BBH campaign at {name}")
@@ -93,6 +97,8 @@ def render(results: Path, output: Path, expected_seed: int | None = None) -> Non
     with Path(__file__).with_name("published.csv").open() as f:
         paper = {row["task"]: row for row in csv.DictReader(f)}
     tasks = read_tasks(results, paper, expected_seed)
+    if sum(len(t["ids"]) for t in tasks) != 6261:
+        raise ValueError("expected all 6261 BBH inputs")
     output.mkdir(parents=True, exist_ok=True)
     stats, counts = [], []
     for task in tasks:
@@ -135,4 +141,5 @@ def render(results: Path, output: Path, expected_seed: int | None = None) -> Non
                 )
             )
     write_csv(folder / "comparison.csv", deltas)
-    draw(data, paper, {t["task"]: len(t["failed"]) for t in tasks}, folder)
+    totals = {t["task"]: (len(t["failed"]), len(t["ids"])) for t in tasks}
+    draw(data, paper, totals, folder)

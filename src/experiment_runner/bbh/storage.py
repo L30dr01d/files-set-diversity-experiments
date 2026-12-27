@@ -27,7 +27,7 @@ def settings(seed):
         for pkg in ("numpy", "torch", "sentence-transformers", "transformers", "tokenizers")
     }
     return dict(
-        schema=2,
+        schema=3,
         seed=seed,
         threshold=0.5,
         model=MODEL,
@@ -64,7 +64,7 @@ def validate(data):
     ids = set(data["ids"])
     failed = set(data["failed"])
     if len(ids) != len(data["ids"]) or not failed <= ids:
-        raise ValueError("invalid sample")
+        raise ValueError("invalid task pool")
     for row, config in zip(data["rows"], configurations(), strict=True):
         key = tuple(row[k] for k in ("method", "references", "candidate_size", "repetition"))
         seed = seed_for(data["settings"]["seed"], data["task"], config[-1])

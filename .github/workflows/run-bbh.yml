@@ -12,7 +12,7 @@ jobs:
     name: 36_bbh_failure_discovery
     # Apple Silicon uses the locked CPU-capable PyTorch wheel without CUDA.
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 300
     env:
       HF_HUB_DISABLE_TELEMETRY: "1"
       MPLBACKEND: Agg
@@ -33,7 +33,7 @@ jobs:
             ~/.cache/huggingface/hub/models--sentence-transformers--all-MiniLM-L6-v2
       - name: Download and verify the BBH archive
         run: uv run --locked --extra bbh python tools/bbh.py download
-      - name: Replay committed trials across 26 tasks
+      - name: Replay all 6,261 inputs across 26 tasks
         run: uv run --locked --extra bbh python -m experiment_runner run 36_bbh_failure_discovery
       - uses: actions/upload-artifact@v7.0.2
         with:

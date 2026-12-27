@@ -50,10 +50,10 @@ def test_incomplete_manifest(tmp_path, monkeypatch):
     monkeypatch.setattr(report, "validate", lambda _: None)
     data = dict(
         task="x",
-        ids=list(range(100)),
+        ids=[f"{i:04}" for i in range(146)],
         settings=storage.settings(2025),
         failed=[],
-        counts={},
+        counts={"original": {"inputs": 146, "failures": 0}},
         digest="1" * 64,
         vector_hash="2" * 64,
     )
@@ -63,8 +63,14 @@ def test_incomplete_manifest(tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         report.read_tasks(tmp_path, ["x"])
     manifest.write_text(json.dumps(dict(x=data)))
+    assert report.read_tasks(tmp_path, ["x"], 2025)
     with pytest.raises(ValueError):
         report.read_tasks(tmp_path, ["x"], 2026)
+    data["ids"] = data["ids"][:100]
+    manifest.write_text(json.dumps(dict(x=data)))
+    (tmp_path / "x.json").write_text(json.dumps(dict(data, rows=[])))
+    with pytest.raises(ValueError):
+        report.read_tasks(tmp_path, ["x"], 2025)
 
 
 def test_caption_free_images(tmp_path, monkeypatch):
@@ -84,5 +90,26 @@ def test_caption_free_images(tmp_path, monkeypatch):
     tasks = {"dyck_languages": {}, "navigate": {}}
     data = dict(table={}, boxes={5: {}}, curves=tasks, violins={})
     monkeypatch.setattr(plots, "boxes", lambda ax, values: None)
-    plots.draw(data, {}, dict.fromkeys(tasks, 0), tmp_path)
+    plots.draw(data, {}, dict.fromkeys(tasks, (0, 250)), tmp_path)
     assert images == ["table-1", "fig-2", "fig-3", "fig-4", *tasks]
+
+
+def test_percentages_use_each_task_size():
+    from matplotlib.figure import Figure
+    from experiment_runner.bbh.plots import curve
+
+    tasks = []
+    for size in (146, 250):
+        rows = [
+            dict(method=m, references="full", counts=list(range(size + 1)), apfd=50)
+            for m in COLORS
+        ]
+        tasks.append(dict(task=str(size), failed=list(range(size)), rows=rows))
+    data = summarize(tasks)
+    assert data["boxes"][5]["random"] == pytest.approx([50 * (7 / 146 + 12 / 250)])
+    assert data["boxes"][50]["random"] == [50]
+    ax = Figure().subplots()
+    curve(ax, "example", data["curves"]["250"], 250, 250)
+    assert "tests=250" in ax.get_title()
+    assert ax.lines[0].get_xdata()[125] == 50
+    assert ax.lines[0].get_xdata()[-1] == 100

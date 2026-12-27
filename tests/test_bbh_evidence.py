@@ -1,4 +1,4 @@
-import random
+from pathlib import Path
 from dataclasses import replace
 
 import numpy as np
@@ -7,10 +7,18 @@ import pytest
 from experiment_runner.bbh import evidence as e
 
 
-def test_sample():
-    rows = [dict(task="navigate", index=i) for i in range(250)]
-    want = random.Random("36:2025:navigate").sample(rows, 100)
-    assert e.sample(rows[::-1], 2025) == sorted(r["index"] for r in want)
+def test_complete_tasks():
+    root = Path(__file__).resolve().parents[1]
+    if not (root / "output/bbh/bbh.zip").exists():
+        pytest.skip("requires pinned BBH archive")
+    pools = e.load(root)
+    assert len(pools) == 26 and all(p.task != "web_of_lies" for p in pools)
+    assert sum(len(p.items) for p in pools) == 6261
+    for pool in pools:
+        counts = pool.counts["original"]
+        assert list(pool.items) == [f"{i:04}" for i in range(counts["inputs"])]
+        assert pool.items.keys() == pool.ratios.keys()
+        assert sum(r < 0.5 for r in pool.ratios.values()) == counts["failures"]
 
 
 def test_cache(tmp_path, monkeypatch):
