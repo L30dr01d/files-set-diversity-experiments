@@ -37,33 +37,30 @@ def compare(rows: list[dict]) -> list[dict]:
         if row["apfd"] is not None:
             key = (row["method"], row["references"], row["candidate_size"])
             groups[key][row["task"]].append(row["apfd"])
-    output = []
-    for k in (10, "all"):
-        family = []
-        pairs = [(("tsdm", "full", None), ("random", "full", None))]
-        for metric in METRICS:
-            full = (metric, "full", k)
-            pairs.extend([(full, ("random", "full", None)), ((metric, "selective", k), full)])
-        for left, right in pairs:
-            a, b = groups[left], groups[right]
-            tasks = sorted(a.keys() & b.keys())
-            delta = [round(fmean(a[t]) - fmean(b[t]), 10) for t in tasks]
-            nonzero = [d for d in delta if d]
-            p = float(wilcoxon(nonzero, alternative="two-sided").pvalue) if nonzero else 1.0
-            family.append(
-                dict(
-                    candidate_size=k,
-                    method=left[0],
-                    references=left[1],
-                    baseline=right[0],
-                    n=len(delta),
-                    nonzero=len(nonzero),
-                    mean_difference=fmean(delta) if delta else None,
-                    p=p if delta else None,
-                )
+    family = []
+    pairs = [(("tsdm", "full", None), ("random", "full", None))]
+    for metric in METRICS:
+        full = (metric, "full", "all")
+        pairs.extend([(full, ("random", "full", None)), ((metric, "selective", "all"), full)])
+    for left, right in pairs:
+        a, b = groups[left], groups[right]
+        tasks = sorted(a.keys() & b.keys())
+        delta = [round(fmean(a[t]) - fmean(b[t]), 10) for t in tasks]
+        nonzero = [d for d in delta if d]
+        p = float(wilcoxon(nonzero, alternative="two-sided").pvalue) if nonzero else 1.0
+        family.append(
+            dict(
+                candidate_size="all",
+                method=left[0],
+                references=left[1],
+                baseline=right[0],
+                n=len(delta),
+                nonzero=len(nonzero),
+                mean_difference=fmean(delta) if delta else None,
+                p=p if delta else None,
             )
-        valid = [r for r in family if r["n"]]
-        for r, v in zip(valid, holm([r["p"] for r in valid])):
-            r["holm_p"] = v
-        output.extend(family)
-    return output
+        )
+    valid = [r for r in family if r["n"]]
+    for r, v in zip(valid, holm([r["p"] for r in valid])):
+        r["holm_p"] = v
+    return family

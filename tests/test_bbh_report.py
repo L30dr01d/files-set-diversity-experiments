@@ -18,10 +18,10 @@ def test_report(tmp_path):
             )
             for m in ("random", "tsdm", "ncd", "word_2gram", "char_2gram", "sbert")
             for r in ("full", "selective")
-            for k in ([None] if m in ("random", "tsdm") else [10])
+            for k in ([None] if m in ("random", "tsdm") else ["all"])
         ]
         tasks.append(dict(task=task, rows=rows, failed=list(range(n))))
-    data = summarize(tasks, 10)
+    data = summarize(tasks)
     assert sorted(data["boxes"]) == list(range(5, 51, 5))
     assert len(data["violins"]) == 4 and data["violins"]["ncd"]["full"] == [99.5]
     assert data["curves"]["navigate"]["random"]["mean"][-1] == 100
@@ -65,3 +65,24 @@ def test_incomplete_manifest(tmp_path, monkeypatch):
     manifest.write_text(json.dumps(dict(x=data)))
     with pytest.raises(ValueError):
         report.read_tasks(tmp_path, ["x"], 2026)
+
+
+def test_caption_free_images(tmp_path, monkeypatch):
+    from matplotlib import pyplot as plt
+    from experiment_runner.bbh import plots
+
+    monkeypatch.setattr(plots, "violins", lambda ax, values: None)
+    images = []
+
+    def check(fig, path):
+        assert not fig.texts
+        assert all("TABLE I" not in ax.get_title() for ax in fig.axes)
+        images.append(path.name)
+        plt.close(fig)
+
+    monkeypatch.setattr(plots, "save", check)
+    tasks = {"dyck_languages": {}, "navigate": {}}
+    data = dict(table={}, boxes={5: {}}, curves=tasks, violins={})
+    monkeypatch.setattr(plots, "boxes", lambda ax, values: None)
+    plots.draw(data, {}, dict.fromkeys(tasks, 0), tmp_path)
+    assert images == ["table-1", "fig-2", "fig-3", "fig-4", *tasks]

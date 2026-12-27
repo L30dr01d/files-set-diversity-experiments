@@ -145,7 +145,8 @@ def test_bbh_runs_once_and_publishes_only_rendered_reports():
     assert "name: bbh-results" in workflow
     assert "output/36_bbh_failure_discovery/results/" in workflow
     public = workflow.split("name: bbh-report", 1)[1]
-    for item in ("k-10/", "k-all/", "accuracy.csv", "wilcoxon.csv"):
+    assert "k-10/" not in workflow
+    for item in ("k-all/", "accuracy.csv", "wilcoxon.csv"):
         assert f"output/36_bbh_failure_discovery/{item}" in public
     assert "embeddings/" not in public and "results/" not in public
     site = CALLER.split("\n  site:\n")[1].split("\n  deploy:\n")[0]

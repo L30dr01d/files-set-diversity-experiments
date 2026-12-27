@@ -27,7 +27,7 @@ def settings(seed):
         for pkg in ("numpy", "torch", "sentence-transformers", "transformers", "tokenizers")
     }
     return dict(
-        schema=1,
+        schema=2,
         seed=seed,
         threshold=0.5,
         model=MODEL,
@@ -45,7 +45,7 @@ def configurations():
     yield "tsdm", "full", None, 0
     for rep in range(100):
         yield "random", "full", None, rep
-        yield from product(METRICS, ("full", "selective"), (10, "all"), [rep])
+        yield from product(METRICS, ("full", "selective"), ["all"], [rep])
 
 
 def metadata(pool, vectors, seed):

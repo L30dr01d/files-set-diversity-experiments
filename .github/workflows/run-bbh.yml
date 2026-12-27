@@ -47,7 +47,6 @@ jobs:
           path: |
             output/36_bbh_failure_discovery/accuracy.csv
             output/36_bbh_failure_discovery/wilcoxon.csv
-            output/36_bbh_failure_discovery/k-10/
             output/36_bbh_failure_discovery/k-all/
           if-no-files-found: error
           overwrite: true

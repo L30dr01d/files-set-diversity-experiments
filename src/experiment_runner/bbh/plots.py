@@ -12,11 +12,10 @@ LABELS = dict(
 )
 
 
-def save(fig, path: Path, caption):
+def save(fig, path: Path):
     from matplotlib import pyplot as plt
 
-    fig.text(0.5, 0.01, caption, ha="center", fontsize=9, family="serif")
-    fig.tight_layout(rect=(0, 0.055, 1, 1))
+    fig.tight_layout()
     for ext in ("png", "pdf"):
         fig.savefig(path.with_suffix("." + ext), dpi=180)
     plt.close(fig)
@@ -77,7 +76,6 @@ def boxes(ax, values):
             xs, np.mean(ys, axis=1), "^", ms=6, color=color, mec="white", mew=0.5, label=LABELS[m]
         )
     ax.set(
-        title="BBH (all tasks aggregated)",
         xlabel="selection_percentage",
         ylabel="failure_percentage",
         xticks=list(values),
@@ -129,32 +127,27 @@ def violins(ax, values):
     ax.set(xlabel="APFD", ylabel="distance_function", xlim=(0, 100))
 
 
-def draw(data, paper, failures, folder, k):
+def draw(data, paper, failures, folder):
     import matplotlib
 
     matplotlib.use("Agg")
     from matplotlib import pyplot as plt
 
-    note = f"BBH · k = {k}"
     fig, ax = plt.subplots(figsize=(7.3, 9.5))
-    ax.set_title("TABLE I: Comparison of APFD for BBH tasks.", family="serif", fontsize=15)
     table(ax, data["table"], paper)
-    save(fig, folder / "table-1", note + " · Full references")
+    save(fig, folder / "table-1")
     fig, ax = plt.subplots(figsize=(7.6, 3.8))
     boxes(ax, data["boxes"])
-    save(
-        fig, folder / "fig-2", note + " · Full references · Triangles show means across repetitions"
-    )
+    save(fig, folder / "fig-2")
     fig, axs = plt.subplots(1, 2, figsize=(9, 4.25))
-    caption = note + " · Full references · Shading shows ±1 standard deviation"
     for ax, name in zip(axs, ["dyck_languages", "navigate"]):
         curve(ax, name, data["curves"][name], failures[name])
-    save(fig, folder / "fig-3", caption)
+    save(fig, folder / "fig-3")
     fig, ax = plt.subplots(figsize=(8, 3.55))
     violins(ax, data["violins"])
-    save(fig, folder / "fig-4", note + " · Distribution of task means")
+    save(fig, folder / "fig-4")
     (folder / "tasks").mkdir(exist_ok=True)
     for name, values in data["curves"].items():
         fig, ax = plt.subplots(figsize=(5.7, 4.4))
         curve(ax, name, values, failures[name])
-        save(fig, folder / "tasks" / name, caption)
+        save(fig, folder / "tasks" / name)

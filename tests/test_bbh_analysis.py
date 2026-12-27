@@ -57,8 +57,9 @@ def test_stats():
     rows = [
         dict(task=t, method=m, references="full", candidate_size=k, apfd=a)
         for t, a in [("a", 50), ("b", None)]
-        for m, k in [("random", None), ("tsdm", None), ("ncd", 10)]
+        for m, k in [("random", None), ("tsdm", None), ("ncd", "all")]
     ]
     result = compare(rows)
+    assert len(result) == 9 and {r["candidate_size"] for r in result} == {"all"}
     assert result[0]["n"] == 1
     assert result[0]["p"] == 1 and result[0]["nonzero"] == 0

@@ -36,9 +36,9 @@ export function loadExperiments(
         ? { options: { ranking: options.ranking } } : {}),
       ...(statSync(resolve(plotsDir, `${id}.html`), { throwIfNoEntry: false })?.isFile() ? { hasHtml: true } : {}),
       ...(type === 'bbh_failure_discovery' ? {
-        hasBbh: ['k-10', 'k-all'].every(k =>
-          statSync(resolve(plotsDir, id, k, 'fig-2.png'), { throwIfNoEntry: false })?.isFile() &&
-          statSync(resolve(plotsDir, id, k, 'tasks'), { throwIfNoEntry: false })?.isDirectory()),
+        hasBbh: ['table-1', 'fig-2', 'fig-3', 'fig-4'].every(file =>
+          statSync(resolve(plotsDir, id, 'k-all', `${file}.png`), { throwIfNoEntry: false })?.isFile()) &&
+          !!statSync(resolve(plotsDir, id, 'k-all/tasks'), { throwIfNoEntry: false })?.isDirectory(),
       } : {}),
       hasSvg: statSync(resolve(plotsDir, `${id}.svg`), { throwIfNoEntry: false })?.isFile() ?? false,
       hasPng: statSync(resolve(plotsDir, `${id}.png`), { throwIfNoEntry: false })?.isFile() ?? false,

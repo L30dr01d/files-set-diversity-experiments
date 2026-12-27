@@ -14,7 +14,7 @@ from .plots import COLORS, draw
 from .storage import settings, validate
 
 
-def summarize(tasks: list[dict], k: int | str) -> dict:
+def summarize(tasks: list[dict]) -> dict:
     table, curves, means = {}, {}, []
     boxes = {i: defaultdict(list) for i in range(5, 51, 5)}
     violins = {m: {"full": [], "selective": []} for m in METRICS}
@@ -25,8 +25,7 @@ def summarize(tasks: list[dict], k: int | str) -> dict:
         curves[name] = {}
         grouped = defaultdict(list)
         for row in task["rows"]:
-            if row["candidate_size"] in (None, k):
-                grouped[row["method"], row["references"]].append(row)
+            grouped[row["method"], row["references"]].append(row)
         for (method, ref), rows in grouped.items():
             mean = fmean(r["apfd"] for r in rows) if failures else None
             means.append(dict(task=name, method=method, references=ref, apfd=mean))
@@ -118,23 +117,22 @@ def render(results: Path, output: Path, expected_seed: int | None = None) -> Non
             )
     write_csv(output / "accuracy.csv", counts)
     write_csv(output / "wilcoxon.csv", compare(stats))
-    for k in (10, "all"):
-        folder = output / f"k-{k}"
-        folder.mkdir(exist_ok=True)
-        data = summarize(tasks, k)
-        write_csv(folder / "apfd.csv", data["means"])
-        deltas = []
-        for name, values in data["table"].items():
-            for method, value in values.items():
-                published = float(paper[name][method])
-                deltas.append(
-                    dict(
-                        task=name,
-                        method=method,
-                        published=published,
-                        observed=value,
-                        delta=value - published if value is not None else None,
-                    )
+    folder = output / "k-all"
+    folder.mkdir(exist_ok=True)
+    data = summarize(tasks)
+    write_csv(folder / "apfd.csv", data["means"])
+    deltas = []
+    for name, values in data["table"].items():
+        for method, value in values.items():
+            published = float(paper[name][method])
+            deltas.append(
+                dict(
+                    task=name,
+                    method=method,
+                    published=published,
+                    observed=value,
+                    delta=value - published if value is not None else None,
                 )
-        write_csv(folder / "comparison.csv", deltas)
-        draw(data, paper, {t["task"]: len(t["failed"]) for t in tasks}, folder, k)
+            )
+    write_csv(folder / "comparison.csv", deltas)
+    draw(data, paper, {t["task"]: len(t["failed"]) for t in tasks}, folder)

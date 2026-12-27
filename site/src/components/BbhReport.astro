@@ -4,55 +4,29 @@ import { resolve } from 'node:path';
 
 interface Props { id: string }
 const { id } = Astro.props;
-const path = `${import.meta.env.BASE_URL}plots/${id}`;
+const path = `${import.meta.env.BASE_URL}plots/${id}/k-all`;
 const figures = [
-  ['table-1', 'Table I · APFD by task'],
-  ['fig-2', 'Figure 2 · Failures found by selection budget'],
-  ['fig-3', 'Figure 3 · Dyck languages and Navigate'],
-  ['fig-4', 'Figure 4 · Full and selective references'],
+  ['table-1', 'APFD by task'],
+  ['fig-2', 'Failures found by selection budget'],
+  ['fig-3', 'Failure discovery for Dyck languages and Navigate'],
+  ['fig-4', 'APFD with full and selective references'],
 ];
-const tasks = readdirSync(resolve('public/plots', id, 'k-10/tasks'))
+const tasks = readdirSync(resolve('public/plots', id, 'k-all/tasks'))
   .filter(name => name.endsWith('.png')).sort().map(name => name.slice(0, -4));
 ---
 
-<p>Each task uses the same 100 sampled inputs across methods. Higher APFD means failures were found earlier.
-  Full references include every selected input. Selective references include only passing inputs.</p>
-<nav aria-label="BBH results">
-  <a href="#k-10">10 candidates</a>
-  <a href="#k-all">All candidates</a>
-  <a href={`${path}/accuracy.csv`} download>Accuracy and failure counts (CSV)</a>
-  <a href={`${path}/wilcoxon.csv`} download>Wilcoxon tests (CSV)</a>
-</nav>
-{['10', 'all'].map(k => (
-  <section id={`k-${k}`}>
-    <h2>{k === '10' ? '10 random candidates per step' : 'All remaining candidates per step'}</h2>
-    <nav aria-label={`APFD data for k = ${k}`}>
-      <a href={`${path}/k-${k}/apfd.csv`} download>All methods (CSV)</a>
-      <a href={`${path}/k-${k}/comparison.csv`} download>Comparison with the paper (CSV)</a>
-    </nav>
-    {figures.map(([file, title]) => (
-      <article>
-        <h3>{title}</h3>
-        <a href={`${path}/k-${k}/${file}.png`}>
-          <img src={`${path}/k-${k}/${file}.png`} alt={`${title}, k = ${k}`} loading="lazy" />
-        </a>
-        <a href={`${path}/k-${k}/${file}.pdf`} download>Download PDF</a>
-      </article>
-    ))}
-    <details>
-      <summary>Individual failure discovery curves ({tasks.length} tasks)</summary>
-      <ul>{tasks.map(task => (
-        <li>
-          <a href={`${path}/k-${k}/tasks/${task}.png`}>{task.replaceAll('_', ' ')}</a>
-          {' · '}<a href={`${path}/k-${k}/tasks/${task}.pdf`} download>PDF</a>
-        </li>
-      ))}</ul>
-    </details>
-  </section>
+{figures.map(([file, alt]) => (
+  <a href={`${path}/${file}.png`}>
+    <img src={`${path}/${file}.png`} alt={alt} loading="lazy" />
+  </a>
 ))}
+<details>
+  <summary>Individual tasks ({tasks.length})</summary>
+  <ul>{tasks.map(task => (
+    <li><a href={`${path}/tasks/${task}.png`}>{task.replaceAll('_', ' ')}</a></li>
+  ))}</ul>
+</details>
 <style>
-  nav { display: flex; gap: .5rem 1.5rem; flex-wrap: wrap; margin-bottom: 1rem; }
-  section { margin-top: 2rem; }
-  img { display: block; width: 100%; max-width: 58rem; margin: auto; }
+  img { display: block; width: 100%; max-width: 58rem; margin: 1rem auto; }
   ul { columns: 20rem; }
 </style>

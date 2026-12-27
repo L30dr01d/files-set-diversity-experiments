@@ -43,7 +43,8 @@ def test_parallel(tmp_path, monkeypatch):
         name = p.task + ".json"
         assert (tmp_path / "1" / name).read_bytes() == (tmp_path / "2" / name).read_bytes()
         data = json.loads((tmp_path / "1" / name).read_text())
-        assert len(data["rows"]) == 1701
+        assert len(data["rows"]) == 901
+        assert {r["candidate_size"] for r in data["rows"]} == {None, "all"}
         data["rows"][0] = data["rows"][1]
         with pytest.raises(ValueError):
             validate(data)

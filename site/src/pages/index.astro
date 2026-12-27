@@ -30,7 +30,7 @@ const base = import.meta.env.BASE_URL;
             ? <p class="preview-placeholder">{disable_reason}</p>
             : type === 'bbh_failure_discovery'
             ? (hasBbh
-              ? <img src={`${base}plots/${id}/k-10/fig-2.png`} alt="BBH failure discovery by selection budget" loading="lazy" />
+              ? <img src={`${base}plots/${id}/k-all/fig-2.png`} alt="BBH failure discovery by selection budget" loading="lazy" />
               : <p class="preview-placeholder">BBH results unavailable</p>)
             : type === 't5_classification'
             ? <p class="preview-placeholder">Results table</p>

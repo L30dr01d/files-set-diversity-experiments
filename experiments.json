@@ -119,7 +119,8 @@
         "019_otk_1000"
       ],
       "tools": [
-        "levassor-measure"
+        "levassor-measure",
+        "panhard-optimized"
       ]
     },
     {
