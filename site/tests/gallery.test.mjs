@@ -175,7 +175,7 @@ test('Astro builds an SVG gallery, full plot pages, and downloads at root and re
   }
 });
 
-test('Table pages use a raw HTML frame and keep disabled reasons at both base paths', async () => {
+test('Table and BBH reports render at both base paths and respect disabled entries', async () => {
   const root = await mkdtemp(join(tmpdir(), 'table-gallery-build-'));
   try {
     await cp(join(site, 'src'), join(root, 'src'), { recursive: true });
@@ -185,7 +185,20 @@ test('Table pages use a raw HTML frame and keep disabled reasons at both base pa
     const metadata = join(root, 'experiments.json');
     const active = { id: 'classification', title: 't5 classification', type: 't5_classification' };
     const disabled = { ...active, id: 'paused', disable_reason: 'Awaiting four trials <&>' };
-    await writeFile(metadata, JSON.stringify({ experiments: [active, disabled] }));
+    const bbh = { id: '36_bbh_failure_discovery', title: 'BBH', type: 'bbh_failure_discovery' };
+    await writeFile(metadata, JSON.stringify({ experiments: [active, disabled, bbh] }));
+    for (const k of ['10', 'all']) {
+      const dir = join(root, 'public', 'plots', bbh.id, 'k-' + k);
+      await mkdir(join(dir, 'tasks'), { recursive: true });
+      for (const file of ['fig-2', 'fig-3', 'fig-4', 'table-1', 'tasks/navigate']) {
+        await writeFile(join(dir, file + '.png'), png);
+        await writeFile(join(dir, file + '.pdf'), '%PDF');
+      }
+      for (const file of ['apfd.csv', 'comparison.csv']) await writeFile(join(dir, file), 'task');
+    }
+    for (const file of ['accuracy.csv', 'wilcoxon.csv']) {
+      await writeFile(join(root, 'public', 'plots', bbh.id, file), 'task');
+    }
     for (const { id } of [active, disabled]) {
       await writeFile(join(root, 'public', 'plots', `${id}.html`), '<!doctype html><table></table>');
     }
@@ -199,6 +212,22 @@ test('Table pages use a raw HTML frame and keep disabled reasons at both base pa
       assert.equal(result.status, 0, result.stdout + result.stderr);
       const index = await readFile(join(root, 'dist', 'index.html'), 'utf8');
       assert.match(index, />Results table</);
+      const report = await readFile(join(root, 'dist', 'experiments', bbh.id, 'index.html'), 'utf8');
+      const prefix = base + 'plots/' + bbh.id + '/';
+      for (const { href, src } of [...elements(report, 'a'), ...elements(report, 'img')]) {
+        const url = href ?? src;
+        if (url.startsWith('#') || url.startsWith(base + '?')) continue;
+        assert.ok(url.startsWith(prefix), url);
+        assert.ok((await stat(join(root, 'dist', url.slice(base.length)))).isFile(), url);
+      }
+      assert.ok(index.includes(prefix + 'k-10/fig-2.png'));
+      assert.doesNotMatch(report, /data-export|data-zoom|data-fit|Download plot/);
+      for (const k of ['10', 'all']) {
+        for (const file of ['table-1.png', 'fig-2.pdf', 'fig-3.png', 'fig-4.png', 'comparison.csv', 'apfd.csv', 'tasks/navigate.png']) {
+          assert.ok(report.includes(prefix + 'k-' + k + '/' + file), file);
+        }
+      }
+      assert.ok(report.includes(prefix + 'accuracy.csv') && report.includes(prefix + 'wilcoxon.csv'));
       for (const entry of [active, disabled]) {
         const detail = await readFile(join(root, 'dist', 'experiments', entry.id, 'index.html'), 'utf8');
         assert.ok(elements(detail, 'a').some(a => a.href === `${base}?type=t5_classification`));

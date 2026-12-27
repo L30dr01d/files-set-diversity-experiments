@@ -1,4 +1,5 @@
 ---
+import BbhReport from '../../components/BbhReport.astro';
 import Layout from '../../layouts/Layout.astro';
 import PlotViewerScript from '../../components/PlotViewerScript.astro';
 import DownloadIcon from '../../components/DownloadIcon.astro';
@@ -13,16 +14,18 @@ export function getStaticPaths() {
 }
 
 interface Props { experiment: Experiment }
-const { experiment: { id, title, type, hasHtml, hasSvg, hasPng, disable_reason } } = Astro.props;
+const { experiment: { id, title, type, hasBbh, hasHtml, hasSvg, hasPng, disable_reason } } = Astro.props;
 const isTable = type === "t5_classification";
+const isBbh = type === "bbh_failure_discovery";
+const viewer = !isTable && !isBbh;
 const base = import.meta.env.BASE_URL;
 ---
 
-<Layout title={title} viewer={!isTable}>
+<Layout title={title} viewer={viewer}>
   <header>
     <a class="back-link" href={`${base}?type=${encodeURIComponent(type)}`}>← Experiments</a>
     <h1>{title}</h1>
-    {!isTable && (hasHtml && !disable_reason ? <nav aria-label="Download plot">
+    {viewer && (hasHtml && !disable_reason ? <nav aria-label="Download plot">
       <a href={`${base}plots/${id}.html`}>Open raw</a>
       {(['png', 'svg'] as const).map(format => <button type="button" data-export={format} disabled aria-label={`Download ${format.toUpperCase()}`}><DownloadIcon /> {format.toUpperCase()}</button>)}
       <output data-export-error aria-live="polite"></output>
@@ -35,7 +38,10 @@ const base = import.meta.env.BASE_URL;
         : <button disabled title={disable_reason ?? "SVG file was not found"} aria-label="Download SVG"><DownloadIcon /> SVG</button>}
     </nav>)}
   </header>
-  {isTable ? (
+  {isBbh ? (
+    disable_reason ? <p>{disable_reason}</p> :
+    hasBbh ? <BbhReport id={id} /> : <p>BBH results unavailable.</p>
+  ) : isTable ? (
     disable_reason ? <p>{disable_reason}</p> :
     hasHtml ? <iframe class="results-table" title={title} src={`${base}plots/${id}.html`} /> :
     <p>Results table unavailable.</p>
@@ -59,7 +65,7 @@ const base = import.meta.env.BASE_URL;
         </>
       : <p>Plot .svg was not found.</p>}
   </figure>}
-  {!isTable && <PlotViewerScript />}
+  {viewer && <PlotViewerScript />}
 </Layout>
 
 <style>

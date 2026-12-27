@@ -46,7 +46,7 @@ Coverage experiments require matching MC/DC-capable Clang and LLVM tools plus `j
 The measure plots use consistent colors for Panhard (blue), Levassor (orange), Levassor v3 (cyan), Levassor v4 (pink), Poisson (green), and NCD1 (red). Coverage plots use Icarus `C0` and Verilator `C1`. The shared-suite column in `coverage_with_filter_fast` uses purple.
 Spawned workers are capped at 4 GiB so a runaway score cannot take down the GitHub runner.
 
-The t5 classification experiment reports its results in a table. Other experiments produce interactive Plotly figures. **Fit to scale** is the default. Coverage and files-kept percentages use 0–100%. Normalized scores use 0–1, expanding when needed to include residuals and adjusted scores outside that interval. **Fit to data** adjusts each Y-axis to its observations. Each ordinary job artifact includes a self-contained HTML preview of its assigned measurements. Open `<job-id>.html` offline to inspect the job, including any gaps for failed measurements. The accompanying JSON records use the same record fields: `experiment`, `measurement`, `dataset`, `column`, and `payload`. The payload holds the measurements specific to that experiment type. The gallery aggregates only the JSON records to build each experiment’s figure or table.
+The t5 classification experiment reports its results in a table. BBH presents two sets of static figures and downloadable statistics. Other experiments produce interactive Plotly figures. **Fit to scale** is the default. Coverage and files-kept percentages use 0–100%. Normalized scores use 0–1, expanding when needed to include residuals and adjusted scores outside that interval. **Fit to data** adjusts each Y-axis to its observations. Each ordinary job artifact includes a self-contained HTML preview of its assigned measurements. Open `<job-id>.html` offline to inspect the job, including any gaps for failed measurements. The accompanying JSON records use the same record fields: `experiment`, `measurement`, `dataset`, `column`, and `payload`. The payload holds the measurements specific to that experiment type. The gallery aggregates ordinary experiments from JSON. It receives the rendered BBH report separately.
 
 Wherever Panhard and residual appear together, two dashed lines show the residual and `Panhard + residual − initial residual`. The latter starts at the initial Panhard score. Experiment 31 computes it separately for each run before taking the minimum, median and maximum. Missing initial residuals exclude that run from the adjusted series.
 
@@ -58,7 +58,7 @@ Experiment 31 also marks the first decrease in each of Panhard and Levassor and 
 
 Assign each ordinary experiment ID to one group in `.github/workflows/experiments.yml`. Each group calls `run-experiments.yml` with its own JSON list. SpreadEm checks each expanded matrix against the 256-job limit. To add a group, add another call and include its job and planning output in the gallery dependencies and condition. Disabled experiments stay in the lists and generate zero CI jobs.
 
-By default, CI runs all calculations for an experiment sequentially in one job and uploads one artifact with all JSON records and a combined HTML preview. Set `"parallelize": true` on an experiment in `experiments.json` to split its calculations across jobs. Omitting the flag or setting it to `false` keeps them together. Mutations and t5 classification each use a dedicated workflow.
+By default, CI runs all calculations for an experiment sequentially in one job and uploads one artifact with all JSON records and a combined HTML preview. Set `"parallelize": true` on an experiment in `experiments.json` to split its calculations across jobs. Omitting the flag or setting it to `false` keeps them together. Mutations, t5 classification and BBH failure discovery each use a dedicated workflow.
 
 With parallelization enabled, ordinary score jobs run one dataset and scoring tool. Filter-score jobs run one dataset with all scorers. CI schedules each pure-random score seed independently so its full removal sequence can finish in one job. Timing runs Panhard and FAST independently per dataset. Parallel FAST coverage (experiment 25) runs ten draw jobs and one adequacy job. Each draw uses the same files for both analyzers at each budget. The gallery combines available draws in numerical order and reports missing jobs. Local runs, other coverage types and issue experiments remain sequential. The gallery collects all completed artifacts and shows gaps for missing measurements.
 
@@ -228,8 +228,8 @@ If retries run out, rerun the command to fill missing slots. Saved trials
 are reused. A provider may charge for a request even if its response was lost,
 so `--limit` bounds new completions, not the number of HTTP attempts.
 
-Files live under ignored `output/bbh/`. Use `--root PATH` before the subcommand
-for an independent collection. Keep this directory for reproducibility.
+The experiment reads committed responses and labels under `output/bbh/`.
+Use `--root PATH` before the subcommand for independent collections.
 
 - `bbh.zip` stores the original inputs and targets. Indexes start at zero.
 - `raw/<task>/<index>-<trial>.json` stores the request body, full OpenRouter
@@ -259,6 +259,12 @@ refusals and truncations count as incorrect and have distinct statuses.
 API errors leave the trial missing. An input fails below 50% correct.
 
 ## 36 · BBH failure discovery
+
+On push or manual dispatch, the Experiments workflow runs experiment 36 in its own **bbh** job alongside the three groups, mutations and t5. The gallery waits for BBH to succeed and publishes both candidate settings, individual curves, PDFs and CSVs. The job uses the committed responses and labels. It caches the archive and model across runs and recomputes the rankings each time. No OpenRouter credentials are needed.
+
+For an isolated run, dispatch **Run BBH failure discovery** in Actions. Download `bbh-results` for the raw task checkpoints and manifest or `bbh-report` for the rendered reports. Standalone runs do not deploy Pages.
+
+### Local testing
 
 This experiment replays the BBH portion of [Yoon, Feldt and Yoo, RQ1](https://arxiv.org/abs/2501.13480). It uses the [generic ART selector](tools/art-filter/README.md). Run from the repository root. Preparation requires network access for the pinned BBH archive, Python dependencies and MiniLM weights on first use. It never requests new completions.
 

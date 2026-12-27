@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-export type Experiment = { id: string; title: string; type: string; options?: { ranking?: 'dpi' | 'rni' }; disable_reason?: string; hasHtml?: boolean; hasSvg: boolean; hasPng: boolean };
+export type Experiment = { id: string; title: string; type: string; options?: { ranking?: 'dpi' | 'rni' }; disable_reason?: string; hasBbh?: boolean; hasHtml?: boolean; hasSvg: boolean; hasPng: boolean };
 
 export function loadExperiments(
   configFile = process.env.EXPERIMENTS_FILE || resolve('../experiments.json'),
@@ -35,6 +35,11 @@ export function loadExperiments(
       ...(type.endsWith('_panhard') && (options?.ranking === 'dpi' || options?.ranking === 'rni')
         ? { options: { ranking: options.ranking } } : {}),
       ...(statSync(resolve(plotsDir, `${id}.html`), { throwIfNoEntry: false })?.isFile() ? { hasHtml: true } : {}),
+      ...(type === 'bbh_failure_discovery' ? {
+        hasBbh: ['k-10', 'k-all'].every(k =>
+          statSync(resolve(plotsDir, id, k, 'fig-2.png'), { throwIfNoEntry: false })?.isFile() &&
+          statSync(resolve(plotsDir, id, k, 'tasks'), { throwIfNoEntry: false })?.isDirectory()),
+      } : {}),
       hasSvg: statSync(resolve(plotsDir, `${id}.svg`), { throwIfNoEntry: false })?.isFile() ?? false,
       hasPng: statSync(resolve(plotsDir, `${id}.png`), { throwIfNoEntry: false })?.isFile() ?? false,
     };

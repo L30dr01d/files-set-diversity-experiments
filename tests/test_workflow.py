@@ -46,7 +46,7 @@ def test_workflow_uses_verified_latest_stable_action_releases():
 
 def test_workflow_builds_gallery_after_matrix_success():
     site = TEXT.split("\n  site:\n")[1].split("\n  deploy:\n")[0]
-    assert "needs: [group-a, group-b, group-c, mutations, t5]" in site
+    assert "needs: [group-a, group-b, group-c, mutations, t5, bbh]" in site
     job_if = next(line.strip() for line in site.splitlines() if line.strip().startswith("if:"))
     assert "!cancelled()" in job_if
     assert "needs.t5" not in job_if
@@ -120,6 +120,7 @@ def test_all_configured_ids_assigned_exactly_once():
     ids = [item for group in lists for item in json.loads(group)]
     configured = json.loads((ROOT / "experiments.json").read_text())["experiments"]
     assert [e["id"] for e in configured if e["type"] == "mutations"] == ["34_mutations"]
+    assert [e["id"] for e in configured if e["type"] == "bbh_failure_discovery"] == ["36_bbh_failure_discovery"]
     assert sorted(ids) == sorted(
         e["id"] for e in configured if e["type"] not in {"mutations", "t5_classification", "bbh_failure_discovery"}
     )
@@ -130,3 +131,24 @@ def test_experiment_commands_use_lockfile():
              *ROOT.glob(".github/workflows/*.yml")]
     for path in paths:
         assert not re.search(r"\buv (run|sync)\b(?! --locked\b)", path.read_text()), path
+
+
+def test_bbh_runs_once_and_publishes_only_rendered_reports():
+    workflow = (ROOT / ".github/workflows/run-bbh.yml").read_text()
+    assert CALLER.count("uses: ./.github/workflows/run-bbh.yml") == 1
+    assert "workflow_call:" in workflow and "workflow_dispatch:" in workflow
+    assert "tools/bbh.py collect" not in workflow
+    assert "OPENROUTER" not in workflow
+    assert workflow.index("tools/bbh.py download") < workflow.index(
+        "uv run --locked --extra bbh python -m experiment_runner run 36_bbh_failure_discovery"
+    )
+    assert "name: bbh-results" in workflow
+    assert "output/36_bbh_failure_discovery/results/" in workflow
+    public = workflow.split("name: bbh-report", 1)[1]
+    for item in ("k-10/", "k-all/", "accuracy.csv", "wilcoxon.csv"):
+        assert f"output/36_bbh_failure_discovery/{item}" in public
+    assert "embeddings/" not in public and "results/" not in public
+    site = CALLER.split("\n  site:\n")[1].split("\n  deploy:\n")[0]
+    assert "needs.bbh.result == 'success'" in site
+    assert "name: bbh-report" in site and "path: site/public/plots/36_bbh_failure_discovery" in site
+    assert site.index("name: bbh-report") < site.index("npm run build")
