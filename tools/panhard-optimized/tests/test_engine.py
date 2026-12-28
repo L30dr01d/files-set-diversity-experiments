@@ -28,10 +28,10 @@ def test_reference_compatibility(paths, tmp_path, ranking, workers, dont_stop):
     assert score(tmp_path, workers=workers) == panhard_measure.score(tmp_path)
     calls = []
     result = filter_paths(
-        paths, workers=workers, ranking=ranking, dont_stop=dont_stop,
+        paths, workers=workers, ranking=ranking, seed=0, dont_stop=dont_stop,
         on_step=lambda step, ms: calls.append((step, ms)),
     )
-    assert result == panhard_filter.filter_paths(paths, ranking=ranking, dont_stop=dont_stop)
+    assert result == panhard_filter.filter_paths(paths, ranking=ranking, seed=0, dont_stop=dont_stop)
     assert [step for step, _ in calls] == result.steps
     assert all(isinstance(ms, int) and ms >= 0 for _, ms in calls)
 
@@ -64,9 +64,9 @@ def delayed_first_omission(monkeypatch):
 def test_tie_after_out_of_order_completion(paths, delayed_first_omission):
     for path in paths:
         path.write_bytes(b"same")
-    result = filter_paths(paths, ranking="dpi", workers=2, dont_stop=True)
-    assert result == panhard_filter.filter_paths(paths, ranking="dpi", dont_stop=True)
-    assert result.steps[1].remaining == tuple(paths[:-1])
+    result = filter_paths(paths, ranking="dpi", workers=2, seed=0, dont_stop=True)
+    assert result == panhard_filter.filter_paths(paths, ranking="dpi", seed=0, dont_stop=True)
+    assert result.steps[1].remaining != filter_paths(paths, ranking="dpi", seed=1).steps[1].remaining
 
 
 def test_candidate_order_after_out_of_order_completion(paths, delayed_first_omission):
@@ -147,7 +147,7 @@ def test_invalid_inputs(tmp_path):
 def test_first_decrease_before_final_pair(paths, dont_stop):
     for path, data in zip(paths, [b"A" * 243, b"B" * 369, b"A" * 366, b"A" * 203]):
         path.write_bytes(data)
-    expected = panhard_filter.filter_paths(paths, ranking="dpi", dont_stop=dont_stop)
+    expected = panhard_filter.filter_paths(paths, ranking="dpi", seed=0, dont_stop=dont_stop)
     assert expected.stop_count == 3
     assert expected.steps[-1].remaining_count == (2 if dont_stop else 3)
-    assert filter_paths(paths, ranking="dpi", dont_stop=dont_stop) == expected
+    assert filter_paths(paths, ranking="dpi", seed=0, dont_stop=dont_stop) == expected

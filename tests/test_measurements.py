@@ -13,8 +13,12 @@ def test_catalog_groups():
     for exp in experiments:
         prefix = int(exp.id[:2])
         groups[(prefix > 4) + (prefix > 17)].append(exp.id)
-    assert [len(matrix_payload(experiments, ids)["include"]) for ids in groups] == [24, 10, 100]
-    assert [exp.id[:2] for exp in experiments if exp.parallelize] == ["03", "16", "20", "20", "21", "21", "25", "31"]
+    assert [len(matrix_payload(experiments, ids)["include"]) for ids in groups] == [24, 10, 230]
+    assert [exp.id[:2] for exp in experiments if exp.parallelize] == ["03", "16", "21", "21", "25", "31"]
+    rows = matrix_payload(experiments, groups[2])["include"]
+    assert len({row["id"] for row in rows}) == 230
+    assert sum(row["id"].startswith("21_") for row in rows) == 160
+    assert sum(row["id"].startswith("20_") for row in rows) == 2
     assert matrix_payload(experiments, ["16_deptycheck"]) == {"include": []}
     assert matrix_payload(experiments, []) == {"include": []}
     for invalid in [["unknown"], groups[0] * 2]:
@@ -53,7 +57,7 @@ def test_levassor_v4_experiments():
         assert "#e377c2" not in {*colors.values(), RESIDUAL_COLOR}
 
 
-@pytest.mark.parametrize("kind", ["score_for_fastr", "score_for_random_filter", "score_for_panhard"])
+@pytest.mark.parametrize("kind", ["score_for_fastr", "score_for_random_filter"])
 def test_filtered_dataset_runs_once_with_all_scorers(kind, tmp_path, monkeypatch):
     from experiment_runner import worker
     from experiment_runner.config import Experiment, FASTR_ALGORITHMS

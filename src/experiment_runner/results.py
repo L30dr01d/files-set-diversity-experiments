@@ -7,7 +7,7 @@ from hashlib import sha256
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from .config import Experiment, REPEATED_RANDOM_TYPES, TIMING_TYPE, random_seeds
+from .config import Experiment, REPEATED_RANDOM_TYPES, REPEATED_SCORE_TYPES, TIMING_TYPE, random_seeds
 from .measurements import RETIRED_MEASURE, Measurement, checkpoint_columns, ci_measurements, measurements
 
 
@@ -66,7 +66,9 @@ def _without_resource_readings(run):
                         for name, reading in step["measures"].items()}
             step = {**step, "measures": measures}
         steps.append(step)
-    return {**run, "steps": steps}
+    result = {**run, "steps": steps}
+    result.pop("filter_seconds", None)
+    return result
 
 
 def merge_runs(*payloads):
@@ -251,7 +253,7 @@ def validate_payload(experiment, column, data):
                         float(measurements["line"])
                         float(measurements["mcdc"])
                 else:
-                    if kind == "score_for_pure_random":
+                    if kind in REPEATED_SCORE_TYPES:
                         for name in dict.fromkeys(("panhard-measure", *experiment.tools)):
                             score(step["measures"][name])
                         score({"value": step["measures"]["panhard-measure"]["residual"]})
@@ -291,7 +293,7 @@ def collect_cells(experiment: Experiment, directory: Path, *, job: Measurement |
     retired = set(layout.tools) - set(experiment.tools)
     jobs = measurements(layout)
     split_fast = experiment.type == "coverage_with_filter_fast" and experiment.parallelize
-    if experiment.type == "score_for_pure_random" or split_fast:
+    if experiment.type in REPEATED_SCORE_TYPES or split_fast:
         jobs.extend(ci_measurements(layout))
     expected = {}
     for measurement in jobs:
@@ -304,6 +306,11 @@ def collect_cells(experiment: Experiment, directory: Path, *, job: Measurement |
             raise ValueError(f"unexpected experiment in {path}")
         dataset, column, value = record["dataset"], record["column"], record["payload"]
         legacy = "measurement" not in record and "cluster" in record
+        # Old single traces may use dataset numbers retired before seeded jobs.
+        if (experiment.type == "score_for_panhard"
+                and (legacy or ".seed-" not in str(record.get("measurement", "")))
+                and (value is None or (isinstance(value, dict) and "steps" in value and "seed" not in value))):
+            continue
         columns = (column,)
         if legacy and experiment.type == TIMING_TYPE and column == "coverage":
             columns = ("panhard", "fast")

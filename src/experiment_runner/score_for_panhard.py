@@ -20,9 +20,10 @@ FilterFn = Callable[..., FilterResult]
 
 
 def _run_filter(
-    filter_fn: FilterFn, path_strs: tuple[str, ...], ranking: str
+    filter_fn: FilterFn, path_strs: tuple[str, ...], ranking: str, seed: int | None
 ) -> FilterResult:
-    return filter_fn([Path(p) for p in path_strs], dont_stop=True, ranking=ranking)
+    options = {} if seed is None else {"seed": seed}
+    return filter_fn([Path(p) for p in path_strs], dont_stop=True, ranking=ranking, **options)
 
 
 def timed_panhard_filter(
@@ -30,11 +31,12 @@ def timed_panhard_filter(
     ranking: str,
     *,
     filter_fn: FilterFn = filter_paths,
+    seed: int | None = None,
     timeout: float = SCORE_TIMEOUT_SECONDS,
 ) -> FilterResult | None:
     result = call_timed(
         _run_filter,
-        (filter_fn, tuple(str(path) for path in paths), ranking),
+        (filter_fn, tuple(str(path) for path in paths), ranking, seed),
         timeout=timeout,
     )
     if result is not None and not isinstance(result, FilterResult):
@@ -50,6 +52,7 @@ def run_score_for_panhard(
     score_fns: Mapping[str, ScoreFn] | None = None,
     filter_fn: FilterFn | None = None,
     monotonic=None,
+    seed: int | None = None,
     timeout: float = SCORE_TIMEOUT_SECONDS,
     output_dir: Path,
     render: bool = True,
@@ -67,7 +70,7 @@ def run_score_for_panhard(
         paths = [files_dir / name for name in names]
         print(f"{dataset_name} {PANHARD} dont-stop", flush=True)
         t0 = clock()
-        raw = timed_panhard_filter(paths, ranking, filter_fn=filter_fn, timeout=timeout)
+        raw = timed_panhard_filter(paths, ranking, filter_fn=filter_fn, seed=seed, timeout=timeout)
         filter_seconds = float(clock() - t0)
         if raw is None:
             results[dataset_name] = {

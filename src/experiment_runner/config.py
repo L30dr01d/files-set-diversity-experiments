@@ -14,7 +14,8 @@ PANHARD_TYPES = frozenset({
     TIMING_TYPE, "score_for_panhard", "issues_after_filter_panhard", "coverage_with_filter_panhard",
 })
 
-REPEATED_RANDOM_TYPES = frozenset({"score_for_pure_random", "issues_after_filter_pure_random"})
+REPEATED_SCORE_TYPES = frozenset({"score_for_pure_random", "score_for_panhard"})
+REPEATED_RANDOM_TYPES = REPEATED_SCORE_TYPES | {"issues_after_filter_pure_random"}
 
 PURE_RANDOM_TYPES = frozenset({
     "score_for_pure_random", "coverage_with_filter_pure_random", "issues_after_filter_pure_random",
@@ -117,7 +118,7 @@ def parse_config(payload: dict) -> list[Experiment]:
             raise ConfigError(f"{exp_type} requires options.ranking of dpi or rni")
         if exp_type == "mutations":
             options = {"seed": 0, **options}
-        if (exp_type in PURE_RANDOM_TYPES or exp_type == "mutations") and type(options.get("seed", 0)) is not int:
+        if (exp_type in PURE_RANDOM_TYPES or exp_type in ("mutations", "score_for_panhard")) and type(options.get("seed", 0)) is not int:
             raise ConfigError(f"{exp_type} requires an integer seed")
         if exp_type == "mutations" and not 0 <= options["seed"] < 2**32:
             raise ConfigError("mutations requires a seed between 0 and 4294967295")

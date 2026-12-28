@@ -1,6 +1,6 @@
 # panhard-filter
 
-Ranks a folder with the vendored `panhard-xz --verbose` and drops the least important file (lowest score for the selected DPI or RNI ranking, with ties broken by path). Scoring and ranking are one script run. Source files are not modified.
+Ranks a folder with the vendored `panhard-xz --verbose` and drops the least important file (lowest score for the selected DPI or RNI ranking, with uniform random selection among exact ties). Scoring and ranking are one script run. Source files are not modified. Pass an integer `seed` to `filter_paths` or `filter_dir` to replay a run.
 
 ```bash
 panhard-filter --ranking dpi path/to/folder

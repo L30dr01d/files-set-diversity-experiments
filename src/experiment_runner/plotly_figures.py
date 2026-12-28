@@ -7,7 +7,7 @@ from statistics import median
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
-from .config import TIMING_TYPE
+from .config import REPEATED_RANDOM_TYPES, REPEATED_SCORE_TYPES, TIMING_TYPE
 from .measurements import TIMING_COLUMNS
 from .coverage_with_filter_fast import BUDGET_PERCENTS, GOALS, PLOT_ROWS
 from .plotting import ADJUSTED_COLOR, ADJUSTED_LABEL, adjusted_scores
@@ -261,7 +261,9 @@ def build_figure(exp, cells):
                             values = [sum(d[category][metric] for d in group) for group in draws
                                       if all(category in d for d in group)]
                         panel.append(_coverage_box(values, category, label, color))
-        elif exp.type in ("score_for_pure_random", "issues_after_filter_pure_random"):
+        elif exp.type in REPEATED_RANDOM_TYPES and not (
+            exp.type == "score_for_panhard" and "steps" in data and "seed" not in data
+        ):
             if dataset in processed:
                 continue
             processed.add(dataset)
@@ -270,7 +272,7 @@ def build_figure(exp, cells):
                 measure["value"] is None or ("residual" in measure and measure["residual"] is None)
                 for run in runs for step in run["steps"] for measure in step.get("measures", {}).values()
             )))
-            if exp.type == "score_for_pure_random":
+            if exp.type in REPEATED_SCORE_TYPES:
                 key = dataset, "Score", 1
                 panels[key], marks = score_ranges(runs, exp.tools, colors)
                 for name, markers in (("first panhard decrease", stops), ("first levassor decrease", decreases),

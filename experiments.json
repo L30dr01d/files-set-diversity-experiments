@@ -119,8 +119,7 @@
         "019_otk_1000"
       ],
       "tools": [
-        "levassor-measure",
-        "panhard-optimized"
+        "levassor-measure"
       ]
     },
     {
@@ -335,7 +334,7 @@
     },
     {
       "id": "20_algo_panhard_filter_dpi",
-      "parallelize": true,
+      "parallelize": false,
       "type": "score_for_panhard",
       "options": {
         "ranking": "dpi"
@@ -356,7 +355,7 @@
     },
     {
       "id": "20_algo_panhard_filter_rni",
-      "parallelize": true,
+      "parallelize": false,
       "type": "score_for_panhard",
       "options": {
         "ranking": "rni"
@@ -387,10 +386,7 @@
         "001_random_sv_50",
         "018_duplicates_001_sv_100",
         "003_different_sv_subjective_50",
-        "017_different_sv_cut_from_003_10",
         "004_similar_sv_subjective_50",
-        "020_similar_sv_cut_from_004_10",
-        "021_duplicates_sv_5x2_cut_from_004_10",
         "073_sv-test_cut_first_100",
         "009_random_sv_150",
         "011_duplicates_sv_75x2_150",
@@ -415,10 +411,7 @@
         "001_random_sv_50",
         "018_duplicates_001_sv_100",
         "003_different_sv_subjective_50",
-        "017_different_sv_cut_from_003_10",
         "004_similar_sv_subjective_50",
-        "020_similar_sv_cut_from_004_10",
-        "021_duplicates_sv_5x2_cut_from_004_10",
         "073_sv-test_cut_first_100",
         "009_random_sv_150",
         "011_duplicates_sv_75x2_150",

@@ -64,7 +64,6 @@ def test_missing_json_exits_one(tmp_path: Path, capsys):
     ("measure_per_set", ["fake-measure"]),
     ("score_for_fastr", ["FAST++", "FAST-CS"]),
     ("score_for_random_filter", ["fake-measure"]),
-    ("score_for_panhard", ["fake-measure"]),
     ("coverage_with_filter_fast", ["coverage"]),
     ("coverage_with_filter_panhard", ["coverage"]),
 ])

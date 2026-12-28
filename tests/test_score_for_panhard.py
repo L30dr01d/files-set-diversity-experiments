@@ -240,11 +240,33 @@ def test_cli_dispatches(tmp_path: Path, monkeypatch, ranking):
     )
 
     calls = []
-    def fake_run(experiment, _root, *, output_dir, ranking, render):
-        calls.append((ranking, render))
-        return {"ds_one": {"steps": None, "stop_count": None}}
+    def fake_run(experiment, _root, *, output_dir, ranking, render, seed):
+        calls.append((ranking, render, seed))
+        return {"ds_one": {"steps": [{"remaining_count": 2, "measures": {
+            "panhard-measure": {"value": 0.4, "residual": 0.1}
+        }}], "stop_count": 2}}
 
     monkeypatch.setattr("experiment_runner.worker.run_score_for_panhard", fake_run)
     assert main(["run", "ph"], root=root) == 0
-    assert calls == [(ranking, False)]
+    assert calls == [(ranking, False, seed) for seed in range(10)]
     assert (root / "output" / "ph.html").is_file()
+
+
+def test_panhard_medians_and_shaded_ranges():
+    from experiment_runner.plotly_figures import build_figure
+
+    exp = _experiment()
+    runs = []
+    for seed, values in enumerate(((.2, .1, .3), (.6, .7, .5))):
+        runs.append(dict(seed=seed, steps=[
+            dict(remaining_count=4-i, measures={
+                tool: dict(value=value, residual=value/2) for tool in exp.tools
+            }) for i, value in enumerate(values)
+        ]))
+    fig = build_figure(exp, {("ds_one", col): {"runs": runs} for col in exp.tools})
+    for name, expected in (("panhard-measure", .4), ("levassor-measure", .4), ("Residual", .2)):
+        low, high, middle = [trace for trace in fig.data if trace.name == name]
+        assert high.fill == "tonexty"
+        assert [low.y[0], middle.y[0], high.y[0]] == pytest.approx([expected/2, expected, 1.5*expected])
+        assert "Contributing runs: 2" in middle.text[0]
+    assert {s.name: (s.x0, s.x1) for s in fig.layout.shapes if s.type == "rect"}["first panhard decrease"] == (2, 3)

@@ -96,3 +96,57 @@ def test_retired_column_survives_resume_without_entering_aggregate(tmp_path, kin
         assert retired.read_bytes() == original[0]
         assert active.exists()
         assert collect_cells(exp, tmp_path) == cells
+
+
+def test_panhard_seed_resume_and_retry(tmp_path, monkeypatch):
+    from experiment_runner import worker
+    from experiment_runner.measurements import ci_measurements, measurements
+    from experiment_runner.results import merge_runs
+
+    exp = Experiment("ph", "score_for_panhard", "Score", ("suite",), ("levassor-measure",),
+                     options={"ranking": "dpi"}, parallelize=True)
+    jobs = list(ci_measurements(exp))
+    assert [job.seed for job in jobs] == list(range(10))
+    folder = tmp_path / "datasets/suite"
+    folder.mkdir(parents=True)
+    for name in ("a", "b"):
+        (folder / name).touch()
+    step = dict(remaining_count=2, measures={"panhard-measure": dict(value=.2, residual=.1),
+                                            "levassor-measure": dict(value=.3)})
+    trace = dict(steps=[step], stop_count=2, filter_seconds=1)
+    column = exp.tools[0]
+    write_cell(tmp_path, exp, measurements(exp)[0], "suite", column, trace)
+    calls = []
+
+    def score(*args, seed, **kwargs):
+        calls.append(seed)
+        if len(calls) == 2:
+            return {"suite": dict(steps=None)}
+        return {"suite": trace}
+
+    monkeypatch.setattr(worker, "run_score_for_panhard", score)
+    worker.run_worker(exp, jobs[2], tmp_path, tmp_path)
+    with pytest.raises(TimeoutError):
+        worker.run_worker(exp, jobs[3], tmp_path, tmp_path)
+    for job in jobs[2:4]:
+        worker.run_worker(exp, job, tmp_path, tmp_path)
+    assert calls == [2, 3, 3]
+    data = collect_cells(exp, tmp_path)["suite", column]
+    assert [r["seed"] for r in data["runs"]] == [2, 3]
+    assert merge_runs(data, dict(trace, seed=2, filter_seconds=2)) == data
+
+
+def test_panhard_legacy_coordinates_after_dataset_removal(tmp_path):
+    from dataclasses import replace
+    from experiment_runner.measurements import ci_measurements
+
+    old = Experiment("ph", "score_for_panhard", "Score", ("removed", "kept"), ("panhard-measure",))
+    current = replace(old, datasets=("kept",), parallelize=True)
+    trace = dict(steps=[dict(remaining_count=2, measures={"panhard-measure": dict(value=.1, residual=.2)})])
+    for job in measurements(old):
+        write_cell(tmp_path, old, job, job.datasets[0], old.tools[0], trace)
+    assert collect_cells(current, tmp_path) == {("kept", old.tools[0]): None}
+    seeded = next(ci_measurements(current))
+    write_cell(tmp_path, current, seeded, "kept", old.tools[0], trace)
+    with pytest.raises(ValueError, match="invalid payload"):
+        collect_cells(current, tmp_path)

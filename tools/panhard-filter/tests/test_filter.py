@@ -92,7 +92,8 @@ def test_equal_score_is_not_a_drop_and_ends_at_two(tmp_path: Path):
     assert [step.remaining_count for step in result.steps] == [3, 2]
 
 
-def test_tie_removes_lower_path_string(tmp_path: Path):
+@pytest.mark.parametrize("ranking", ["dpi", "rni"])
+def test_seeded_ties(tmp_path: Path, ranking):
     files = []
     for name in ("b", "a", "c"):
         path = tmp_path / name
@@ -107,9 +108,11 @@ for f in "$@"; do echo "dpi 0.2 rni 0.2 $f" >&2; done
 echo "residual 0.125" >&2
 """,
     )
-    result = filter_paths(files, ranking="dpi", dont_stop=True, script=script)
-    removed_first = set(files) - set(result.steps[1].remaining)
-    assert removed_first == {min(files, key=str)}
+    def draw(seed):
+        return filter_paths(files, ranking=ranking, dont_stop=True, script=script, seed=seed)
+
+    assert draw(0) == draw(0)
+    assert len({draw(i).steps[1].remaining for i in range(10)}) == 3
 
 
 def test_path_with_space(tmp_path: Path):

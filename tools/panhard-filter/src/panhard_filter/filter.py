@@ -4,6 +4,7 @@ import subprocess
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from random import Random
 from time import monotonic_ns
 
 _VENDORED = Path(__file__).resolve().parent / "panhard-xz"
@@ -69,8 +70,11 @@ def rank_set(
     return score, residual, ranked
 
 
-def _least_important(ranking: Sequence[tuple[float, Path]]) -> Path:
-    return min(ranking, key=lambda item: (item[0], str(item[1])))[1]
+def minimum_index(scores: Sequence[float], rng: Random) -> int:
+    """Choose uniformly among exact minima in input order."""
+    minimum = min(scores)
+    tied = [i for i, score in enumerate(scores) if score == minimum]
+    return tied[0] if len(tied) == 1 else rng.choice(tied)
 
 
 def filter_paths(
@@ -78,11 +82,13 @@ def filter_paths(
     *,
     ranking: str,
     dont_stop: bool = False,
+    seed: int | None = None,
     script: Path | None = None,
     on_step: Callable[[FilterStep, int], None] | None = None,
 ) -> FilterResult:
     """Report each completed ranking and its duration in milliseconds to on_step."""
     script = script or _VENDORED
+    rng = Random(seed)
     current = [path.resolve() for path in paths]
     if len(current) < 2:
         raise ValueError("need at least 2 files")
@@ -104,7 +110,8 @@ def filter_paths(
                 break
         if len(current) <= 2:
             break
-        victim = _least_important(ranked).resolve()
+        index = minimum_index([value for value, _ in ranked], rng)
+        victim = ranked[index][1].resolve()
         nxt = [path for path in current if path.resolve() != victim]
         if len(nxt) != len(current) - 1:
             raise RuntimeError(f"ranked file not in the set: {victim}")
@@ -121,8 +128,9 @@ def filter_dir(
     *,
     ranking: str,
     dont_stop: bool = False,
+    seed: int | None = None,
     script: Path | None = None,
 ) -> FilterResult:
     return filter_paths(
-        _list_files(files_dir), ranking=ranking, dont_stop=dont_stop, script=script
+        _list_files(files_dir), ranking=ranking, dont_stop=dont_stop, seed=seed, script=script
     )

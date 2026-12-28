@@ -22,7 +22,8 @@ def test_area():
 
 
 def test_tsdm(tmp_path):
-    items = dict(a=b"abcd" * 30, b=b"abc" * 100, c=b"z" * 500, d=bytes(range(90)))
+    # Compare the two algorithms on unique minima, since Panhard randomizes ties.
+    items = dict(a=b"efghij" * 30, b=b"abc" * 100, c=b"z" * 500, d=bytes(range(90)))
     order = tsdm(items)
     for n in (4, 3):
         keys = sorted(order[:n])
@@ -36,6 +37,7 @@ def test_tsdm(tmp_path):
             )
             for i in keys
         }
+        assert list(sizes.values()).count(max(sizes.values())) == 1
         assert order[n - 1] == max(keys, key=sizes.get)
     assert order[:2] == sorted(order[:2])
     if (

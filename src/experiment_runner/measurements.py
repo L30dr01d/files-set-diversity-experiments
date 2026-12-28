@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, replace
 
-from .config import Experiment, FASTR_ALGORITHMS, TIMING_TYPE, random_seeds
+from .config import Experiment, FASTR_ALGORITHMS, REPEATED_SCORE_TYPES, TIMING_TYPE, random_seeds
 
 RETIRED_MEASURE = "levassor-v3"
 TIMING_COLUMNS = ("panhard-optimized", "fast", "panhard")
@@ -68,7 +68,7 @@ def ci_measurements(exp: Experiment):
 
             for part in (*DRAW_PARTS, "adequacy"):
                 yield replace(job, id=f"{exp.id}.{part}", columns=(part,))
-        elif exp.type == "score_for_pure_random":
+        elif exp.type in REPEATED_SCORE_TYPES:
             for seed in random_seeds(exp):
                 yield replace(job, id=f"{job.id}.seed-{seed}", seed=seed)
         else:

@@ -27,8 +27,6 @@ def compute_measurement(exp, dataset, columns, root, scratch):
         return run_score_for_fastr(subset, root, **options)[dataset]
     elif exp.type == "score_for_random_filter":
         result = run_score_for_random_filter(subset, root, **options)[dataset]
-    elif exp.type == "score_for_panhard":
-        result = run_score_for_panhard(subset, root, ranking=exp.options["ranking"], **options)[dataset]
     elif exp.type in PURE_RANDOM_TYPES:
         from .pure_random import run_dataset
 
@@ -76,7 +74,16 @@ def _run_seeded(exp, job, dataset, root, directory, scratch):
                 paths = pure_random.filter_dir(dataset_dir(root, dataset), seed=seed).steps[0].remaining
                 matches = {tool: pure_random.collect_matches(tool, paths, scratch)
                            for tool, _, _ in pure_random.ANALYZERS}
-            run = pure_random.run_dataset(exp, dataset, root, scratch, seed=seed, matches=matches)
+            if exp.type == "score_for_panhard":
+                trace = run_score_for_panhard(
+                    replace(exp, datasets=(dataset,)), root, ranking=exp.options["ranking"],
+                    seed=seed, output_dir=scratch, render=False,
+                )[dataset]
+                if trace["steps"] is None:
+                    raise TimeoutError(f"{dataset}: Panhard filter timed out for seed {seed}")
+                run = {**trace, "seed": seed}
+            else:
+                run = pure_random.run_dataset(exp, dataset, root, scratch, seed=seed, matches=matches)
             validate_payload(exp, job.columns[0], run)
             data = merge_runs(data, run)
             for col in job.columns:

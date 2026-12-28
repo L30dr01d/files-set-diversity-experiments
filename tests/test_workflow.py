@@ -135,6 +135,8 @@ def test_experiment_commands_use_lockfile():
 
 def test_bbh_runs_once_and_publishes_only_rendered_reports():
     workflow = (ROOT / ".github/workflows/run-bbh.yml").read_text()
+    assert "runs-on: ubuntu-24.04" in workflow
+    assert "architecture: arm64" not in workflow
     assert CALLER.count("uses: ./.github/workflows/run-bbh.yml") == 1
     assert "workflow_call:" in workflow and "workflow_dispatch:" in workflow
     assert "tools/bbh.py collect" not in workflow

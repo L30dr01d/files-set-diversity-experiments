@@ -8,8 +8,10 @@ from contextlib import nullcontext
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
+from random import Random
 from time import monotonic_ns
 
+from panhard_filter.filter import minimum_index
 from panhard_filter import FilterResult, FilterStep
 
 _SCALE = 10**10
@@ -123,6 +125,7 @@ def filter_paths(
     *,
     ranking: str,
     dont_stop: bool = False,
+    seed: int | None = None,
     on_step: Callable[[FilterStep, int], None] | None = None,
     workers: int | None = None,
 ) -> FilterResult:
@@ -132,6 +135,7 @@ def filter_paths(
     if ranking not in ("dpi", "rni"):
         raise ValueError(f"unknown Panhard ranking method: {ranking}")
 
+    rng = Random(seed)
     steps: list[FilterStep] = []
     stop = None
     start = monotonic_ns()
@@ -149,7 +153,8 @@ def filter_paths(
                     break
             if len(inputs) == 2:
                 break
-            victim = min(candidates, key=lambda c: (getattr(c, ranking), str(c.path)))
+            index = minimum_index([getattr(c, ranking) for c in candidates], rng)
+            victim = candidates[index]
             inputs = [item for item in inputs if item.path != victim.path]
             if len(inputs) != len(candidates) - 1:
                 raise RuntimeError(f"ranked file not in the set: {victim.path}")

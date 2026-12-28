@@ -34,6 +34,7 @@ dependencies = [
 [project.optional-dependencies]
 bbh = [
     "art-filter[embeddings]",
+    "torch==2.16.0 ; sys_platform == 'linux'",
     "scipy==1.17.1 ; python_version < '3.12'",
     "scipy==1.18.0 ; python_version >= '3.12'",
     "seaborn==0.13.2",
@@ -47,7 +48,13 @@ where = ["src"]
 members = ["tools/*", "spreadem"]
 exclude = ["tools/__pycache__", "tools/mutations"]
 
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
 [tool.uv.sources]
+torch = { index = "pytorch-cpu", marker = "sys_platform == 'linux'" }
 spreadem = { workspace = true }
 poisson-measure = { workspace = true }
 ncd1-measure = { workspace = true }
