@@ -574,8 +574,8 @@ def render_job_preview(experiment, job, results_dir: Path):
     )
 
 
-def render(experiment, results_dir: Path, output_dir: Path):
-    cells = collect_cells(experiment, results_dir)
+def render(experiment, results_dir: Path, output_dir: Path, *, batch_ids=None):
+    cells = collect_cells(experiment, results_dir, batch_ids=batch_ids)
     output_dir.mkdir(parents=True, exist_ok=True)
     figure = build_figure(experiment, cells)
     figure.write_html(

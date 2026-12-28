@@ -16,9 +16,9 @@ def test_fast_matrix():
     experiments = load_config(Path(__file__).resolve().parents[1])
     ids = [e.id for e in experiments if e.type == EXP.type]
     jobs = cli.matrix_payload(experiments, ids)["include"]
-    assert [row["id"] for row in jobs] == [
-        *ids[:3], *(f"{ids[3]}.draw-{i}" for i in range(1, 11)), f"{ids[3]}.adequacy",
-    ]
+    assert [row["experiment_id"] for row in jobs] == [*ids[:3], *([ids[3]] * 6)]
+    parts = [key.split("part=")[1] for row in jobs[3:] for key in row["slots"]]
+    assert sorted(parts) == sorted([*(f"draw-{i}" for i in range(1, 11)), "adequacy"])
     assert len(measurements(EXP)) == 1
 
 
@@ -88,3 +88,22 @@ def test_partial_and_duplicate_downloads(tmp_path):
     save("c", jobs[-1], broken)
     with pytest.raises(ValueError, match="invalid payload"):
         collect_cells(EXP, tmp_path)
+
+
+def test_strict_adequacy_distinguishes_timeout_from_empty_profile(tmp_path, monkeypatch):
+    from experiment_runner import coverage_with_filter_fast as fast
+    from experiment_runner.measurements import measurement_index
+
+    monkeypatch.setattr(cli, "load_config", lambda root: [EXP])
+    monkeypatch.setattr(fast, "ensure_analyzers", lambda: None)
+    directory = tmp_path / "datasets/ds"
+    directory.mkdir(parents=True)
+    (directory / "test.sv").write_text("module test; endmodule")
+    key = next(k for k in measurement_index(EXP) if k.endswith("part=adequacy"))
+    args = ["worker", EXP.id, "--measurement-id", key, "--results-dir", str(tmp_path / "results")]
+    monkeypatch.setattr(fast, "call_timed", lambda *a, **kw: None)
+    assert cli.main(args, root=tmp_path) == 1
+    empty = tmp_path / "profile"
+    empty.touch()
+    monkeypatch.setattr(fast, "call_timed", lambda *a, **kw: empty)
+    assert cli.main(args, root=tmp_path) == 0

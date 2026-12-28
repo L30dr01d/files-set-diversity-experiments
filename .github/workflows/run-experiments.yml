@@ -7,6 +7,8 @@ on:
         required: true
         type: string
     outputs:
+      batch_ids:
+        value: ${{ jobs.matrix.outputs.batch_ids }}
       planned:
         value: ${{ jobs.matrix.outputs.planned }}
 
@@ -20,8 +22,12 @@ defaults:
 jobs:
   matrix:
     name: Generate matrix
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-latest
     outputs:
+      batch_ids: ${{ steps.generate.outputs.batch_ids }}
       planned: ${{ steps.generate.outputs.planned }}
       matrix: ${{ steps.generate.outputs.matrix }}
     steps:
@@ -33,9 +39,12 @@ jobs:
       - run: uv sync --locked
       - id: generate
         env:
+          GITHUB_TOKEN: ${{ github.token }}
           EXPERIMENT_IDS: ${{ inputs.experiment_ids }}
         run: |
-          matrix=$(uv run --locked python -m experiment_runner matrix --ids "$EXPERIMENT_IDS")
+          matrix=$(uv run --locked python -m experiment_runner matrix --github-history --ids "$EXPERIMENT_IDS")
+          batch_ids=$(jq -c '[.include[].id]' <<< "$matrix")
+          echo "batch_ids=$batch_ids" >> "$GITHUB_OUTPUT"
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
           echo "planned=true" >> "$GITHUB_OUTPUT"
 
@@ -44,6 +53,9 @@ jobs:
     needs: matrix
     if: needs.matrix.outputs.matrix != '{"include":[]}'
     runs-on: ubuntu-latest
+    env:
+      EXPERIMENT_ID: ${{ matrix.experiment_id }}
+      EXPERIMENT_TYPE: ${{ matrix.type }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.matrix.outputs.matrix) }}
@@ -54,7 +66,7 @@ jobs:
           python-version: "3.14"
       - uses: astral-sh/setup-uv@v10.3.2
       - run: sudo apt-get update && sudo apt-get install -y bc
-      - if: startsWith(matrix.type, 'coverage_') || startsWith(matrix.type, 'issues_after_filter_') || matrix.timing_tool == 'fast'
+      - if: matrix.needs_analyzers
         run: sudo apt-get install -y clang llvm autoconf autotools-dev bison flex libfl-dev gperf make gcc g++ cmake python3 help2man libelf-dev jq
       - name: Restore completed random seeds on a workflow retry
         if: github.run_attempt > 1 && (matrix.type == 'score_for_panhard' || matrix.type == 'score_for_pure_random' || matrix.type == 'issues_after_filter_pure_random')
@@ -64,15 +76,79 @@ jobs:
           path: results
           merge-multiple: true
       - run: uv sync --locked --extra fastr
-      - run: |
-          monitor=()
-          if [[ "$EXPERIMENT_TYPE" == coverage_with_filter* ]]; then
-            monitor=(bash tools/monitor-resources.sh)
-          fi
-          "${monitor[@]}" uv run --locked --extra fastr python -m experiment_runner worker "$EXPERIMENT_ID" --results-dir results
+      - name: Check restored measurements
+        id: ready
         env:
-          EXPERIMENT_ID: ${{ matrix.id }}
-          EXPERIMENT_TYPE: ${{ matrix.type }}
+          SLOTS: ${{ toJSON(matrix.slots) }}
+        run: |
+          completed='[]'
+          if [[ "$GITHUB_RUN_ATTEMPT" -gt 1 ]]; then
+            completed=$(uv run --locked --extra fastr python -m experiment_runner completed-slots "$EXPERIMENT_ID" --slots "$SLOTS" --results-dir results)
+          fi
+          echo "completed=$completed" >> "$GITHUB_OUTPUT"
+
+      # GitHub records a duration for each named step. A failed slot leaves later slots runnable.
+      - name: Measure ${{ matrix.slots[0] }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && matrix.slots[0] && !contains(fromJSON(steps.ready.outputs.completed), 0) }}
+        env:
+          MEASUREMENT_ID: ${{ matrix.slots[0] }}
+        run: bash tools/run-measurement.sh
+      - name: Measure ${{ matrix.slots[1] }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && matrix.slots[1] && !contains(fromJSON(steps.ready.outputs.completed), 1) }}
+        env:
+          MEASUREMENT_ID: ${{ matrix.slots[1] }}
+        run: bash tools/run-measurement.sh
+      - name: Measure ${{ matrix.slots[2] }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && matrix.slots[2] && !contains(fromJSON(steps.ready.outputs.completed), 2) }}
+        env:
+          MEASUREMENT_ID: ${{ matrix.slots[2] }}
+        run: bash tools/run-measurement.sh
+      - name: Measure ${{ matrix.slots[3] }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && matrix.slots[3] && !contains(fromJSON(steps.ready.outputs.completed), 3) }}
+        env:
+          MEASUREMENT_ID: ${{ matrix.slots[3] }}
+        run: bash tools/run-measurement.sh
+      - name: Measure ${{ matrix.slots[4] }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && matrix.slots[4] && !contains(fromJSON(steps.ready.outputs.completed), 4) }}
+        env:
+          MEASUREMENT_ID: ${{ matrix.slots[4] }}
+        run: bash tools/run-measurement.sh
+      - name: Measure ${{ matrix.slots[5] }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && matrix.slots[5] && !contains(fromJSON(steps.ready.outputs.completed), 5) }}
+        env:
+          MEASUREMENT_ID: ${{ matrix.slots[5] }}
+        run: bash tools/run-measurement.sh
+      - name: Measure ${{ matrix.slots[6] }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && matrix.slots[6] && !contains(fromJSON(steps.ready.outputs.completed), 6) }}
+        env:
+          MEASUREMENT_ID: ${{ matrix.slots[6] }}
+        run: bash tools/run-measurement.sh
+      - name: Measure ${{ matrix.slots[7] }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && matrix.slots[7] && !contains(fromJSON(steps.ready.outputs.completed), 7) }}
+        env:
+          MEASUREMENT_ID: ${{ matrix.slots[7] }}
+        run: bash tools/run-measurement.sh
+      - name: Measure ${{ matrix.slots[8] }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && matrix.slots[8] && !contains(fromJSON(steps.ready.outputs.completed), 8) }}
+        env:
+          MEASUREMENT_ID: ${{ matrix.slots[8] }}
+        run: bash tools/run-measurement.sh
+      - name: Measure ${{ matrix.slots[9] }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && matrix.slots[9] && !contains(fromJSON(steps.ready.outputs.completed), 9) }}
+        env:
+          MEASUREMENT_ID: ${{ matrix.slots[9] }}
+        run: bash tools/run-measurement.sh
+      - name: Measure ${{ matrix.slots[10] }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && matrix.slots[10] && !contains(fromJSON(steps.ready.outputs.completed), 10) }}
+        env:
+          MEASUREMENT_ID: ${{ matrix.slots[10] }}
+        run: bash tools/run-measurement.sh
+      - name: Measure ${{ matrix.slots[11] }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && matrix.slots[11] && !contains(fromJSON(steps.ready.outputs.completed), 11) }}
+        env:
+          MEASUREMENT_ID: ${{ matrix.slots[11] }}
+        run: bash tools/run-measurement.sh
+
       - uses: actions/upload-artifact@v7.0.2
         if: ${{ !cancelled() }}
         with:
@@ -80,5 +156,5 @@ jobs:
           overwrite: true
           path: |
             results/**/*.json
-            results/${{ matrix.id }}.html
+            results/*.html
           if-no-files-found: warn

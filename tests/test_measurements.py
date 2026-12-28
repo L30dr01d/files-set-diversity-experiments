@@ -4,21 +4,29 @@ from pathlib import Path
 import pytest
 
 from experiment_runner.cli import matrix_payload
-from experiment_runner.config import ConfigError, load_config
+from experiment_runner.config import ConfigError, DEDICATED_TYPES, load_config
 
 
-def test_catalog_groups():
+def test_batched_catalog():
     experiments = load_config(Path(__file__).resolve().parents[1])
     groups = [[], [], []]
     for exp in experiments:
         prefix = int(exp.id[:2])
         groups[(prefix > 4) + (prefix > 17)].append(exp.id)
-    assert [len(matrix_payload(experiments, ids)["include"]) for ids in groups] == [24, 10, 230]
+    assert [len(matrix_payload(experiments, ids)["include"]) for ids in groups] == [65, 49, 198]
     assert [exp.id[:2] for exp in experiments if exp.parallelize] == ["03", "16", "21", "21", "25", "31"]
     rows = matrix_payload(experiments, groups[2])["include"]
-    assert len({row["id"] for row in rows}) == 230
-    assert sum(row["id"].startswith("21_") for row in rows) == 160
-    assert sum(row["id"].startswith("20_") for row in rows) == 2
+    assert len({row["id"] for row in rows}) == 198
+    assert sum(row["id"].startswith("21_") for row in rows) == 80
+    assert sum(row["id"].startswith("20_") for row in rows) == 50
+    from experiment_runner.measurements import ci_measurements, measurement_id
+    for ids in groups:
+        expected = sorted((e.id, measurement_id(e, m)) for e in experiments
+                          if e.id in ids and not e.disable_reason and e.type not in DEDICATED_TYPES
+                          for m in ci_measurements(e))
+        actual = sorted((row["experiment_id"], key) for row in matrix_payload(experiments, ids)["include"]
+                        for key in row["slots"])
+        assert actual == expected
     assert matrix_payload(experiments, ["16_deptycheck"]) == {"include": []}
     assert matrix_payload(experiments, []) == {"include": []}
     for invalid in [["unknown"], groups[0] * 2]:
@@ -82,11 +90,11 @@ def test_worker_resolves_in_selected_experiment_when_global_matrix_overflows(tmp
     from experiment_runner import cli, worker
     from experiment_runner.config import Experiment
 
-    large = Experiment("alpha", "measure_per_set", "Large", tuple(map(str, range(257))), ("m",), parallelize=True)
+    large = Experiment("alpha", "measure_per_set", "Large", tuple(map(str, range(513))), ("m",), parallelize=True)
     other = Experiment("alpha--1", "coverage_with_filter_fast", "Coverage", ("d",), ())
     with pytest.raises(ValueError, match="256"):
         matrix_payload([large, other], ["alpha"])
-    assert matrix_payload([large, other], [other.id])["include"][0]["id"] == other.id
+    assert matrix_payload([large, other], [other.id])["include"][0]["experiment_id"] == other.id
     monkeypatch.setattr(cli, "load_config", lambda root: [large, other])
     calls = []
 
@@ -103,13 +111,11 @@ def test_timing_matrix_identifies_workers_that_need_analyzers():
     from experiment_runner.config import Experiment, TIMING_TYPE
 
     exp = Experiment("time", TIMING_TYPE, "Timing", ("a", "b"), ())
-    row, = matrix_payload([exp])["include"]
-    assert row["id"] == exp.id
-    assert row["timing_tool"] == "fast"
-    split = replace(exp, parallelize=True)
-    assert [row["timing_tool"] for row in matrix_payload([split])["include"]] == [
-        "panhard-optimized", "fast", "panhard", "panhard-optimized", "fast", "panhard"
-    ]
+    rows = matrix_payload([exp])["include"]
+    assert len(rows) == 3
+    assert rows == matrix_payload([replace(exp, parallelize=True)])["include"]
+    for row in rows:
+        assert row["needs_analyzers"] == any("tools=fast" in key.split(".") for key in row["slots"])
 
 
 def test_grouped_worker(tmp_path, monkeypatch):

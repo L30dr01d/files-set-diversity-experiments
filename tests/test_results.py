@@ -150,3 +150,56 @@ def test_panhard_legacy_coordinates_after_dataset_removal(tmp_path):
     write_cell(tmp_path, current, seeded, "kept", old.tools[0], trace)
     with pytest.raises(ValueError, match="invalid payload"):
         collect_cells(current, tmp_path)
+
+
+def test_failed_slot_preserves_results(tmp_path, monkeypatch):
+    from experiment_runner import cli, worker
+    from experiment_runner.measurements import measurement_index
+
+    exp = Experiment("test", "score_for_panhard", "Title", ("suite",), ("levassor-measure",),
+                     options={"ranking": "dpi"})
+    monkeypatch.setattr(cli, "load_config", lambda root: [exp])
+    folder = tmp_path / "datasets/suite"
+    folder.mkdir(parents=True)
+    for name in ("a", "b"):
+        (folder / name).touch()
+    calls = []
+
+    def draw(*args, seed, **kwargs):
+        calls.append(seed)
+        value = None if len(calls) == 2 else 0
+        return {"suite": dict(stop_count=2, steps=[dict(remaining_count=2, measures={
+            "levassor-measure": dict(value=value, seconds=1),
+            "panhard-measure": dict(value=.5, residual=0, seconds=None),
+        })])}
+
+    monkeypatch.setattr(worker, "run_score_for_panhard", draw)
+    slots = list(measurement_index(exp))[:2]
+    def run(index):
+        return cli.main(["worker", exp.id, "--measurement-id", slots[index],
+                         "--results-dir", str(tmp_path)], root=tmp_path)
+    assert run(0) == 0
+    assert run(1) == 1
+    assert worker.completed_slots(exp, slots, tmp_path, tmp_path) == [0]
+    assert run(1) == 0
+    assert worker.completed_slots(exp, slots, tmp_path, tmp_path) == [0, 1]
+    assert calls == [0, 1, 1]
+
+
+def test_seed_timeout_writes_null_and_allows_retry(tmp_path, monkeypatch):
+    import json
+    from experiment_runner import worker
+    from experiment_runner.measurements import ci_measurements
+
+    exp = Experiment("ph", "score_for_panhard", "Score", ("suite",), ("panhard-measure",),
+                     options={"ranking": "dpi"})
+    job = next(ci_measurements(exp))
+    trace = dict(steps=None)
+    monkeypatch.setattr(worker, "run_score_for_panhard", lambda *a, **kw: {"suite": trace})
+    with pytest.raises(TimeoutError):
+        worker.run_worker(exp, job, tmp_path, tmp_path, strict=True)
+    checkpoint, = (tmp_path / exp.id).glob("*.json")
+    assert json.loads(checkpoint.read_text())["payload"] is None
+    trace["steps"] = [dict(remaining_count=2, measures={"panhard-measure": dict(value=0, residual=0)})]
+    worker.run_worker(exp, job, tmp_path, tmp_path, strict=True)
+    assert json.loads(checkpoint.read_text())["payload"]["runs"][0]["seed"] == 0

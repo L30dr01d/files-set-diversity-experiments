@@ -7,13 +7,14 @@ from collections.abc import Sequence
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from experiment_runner.batching import matrix_payload
 from experiment_runner.config import (
-    BBH_TYPE, DEDICATED_TYPES, REPEATED_RANDOM_TYPES, T5_TYPE, TIMING_TYPE, ConfigError, Experiment, load_config,
+    BBH_TYPE, DEDICATED_TYPES, REPEATED_RANDOM_TYPES, T5_TYPE, ConfigError, Experiment, load_config,
 )
 from experiment_runner.plotly_figures import render, render_job_preview
-from experiment_runner.measurements import ci_measurements, measurements
+from experiment_runner.measurements import ci_measurements, measurement_index, measurements
 from experiment_runner.results import cell_path, validate_payload, write_cell
-from experiment_runner.worker import run_worker
+from experiment_runner.worker import completed_slots, run_worker
 
 MUTATION_STAGES = ("baseline", "filter", "gather", "prepare", "execute", "aggregate")
 
@@ -53,37 +54,12 @@ def run_mutations(exp: Experiment, work: Path, *, root: Path = Path(".")) -> dic
     raise RuntimeError("mutation campaign did not produce an aggregate")
 
 
-def matrix_payload(experiments: Sequence[Experiment], ids=None) -> dict:
-    from spreadem import build_matrix
-
-    by_id = {exp.id: exp for exp in experiments}
-    if ids is None:
-        ids = list(by_id)
-    if not isinstance(ids, list) or not all(isinstance(item, str) for item in ids):
-        raise ConfigError("expected a list of experiment IDs")
-    if len(set(ids)) != len(ids):
-        raise ConfigError("duplicate experiment ID")
-    rows = []
-    for exp_id in ids:
-        if exp_id not in by_id:
-            raise ConfigError(f"unknown experiment: {exp_id}")
-        exp = by_id[exp_id]
-        if exp.disable_reason is not None or exp.type in DEDICATED_TYPES:
-            continue
-        jobs = ci_measurements(exp) if exp.parallelize else (None,)
-        for job in jobs:
-            row = dict(id=exp.id if job is None else job.id, experiment_id=exp.id, type=exp.type)
-            if exp.type == TIMING_TYPE:
-                # A grouped timing worker also needs the FAST analyzer dependencies.
-                row["timing_tool"] = "fast" if job is None else job.columns[0]
-            rows.append(row)
-    return build_matrix(rows)
-
-
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="experiment_runner")
     sub = parser.add_subparsers(dest="command")
-    sub.add_parser("matrix").add_argument("--ids", metavar="JSON")
+    schedule = sub.add_parser("matrix")
+    schedule.add_argument("--ids", metavar="JSON")
+    schedule.add_argument("--github-history", action="store_true")
     run = sub.add_parser("run")
     run.add_argument("experiment_id")
     run.add_argument("--workers", type=int, help="BBH process limit")
@@ -113,8 +89,14 @@ def _parser() -> argparse.ArgumentParser:
     t5_trial.add_argument("--pilot", action="store_true")
     worker = sub.add_parser("worker")
     worker.add_argument("job_id")
+    worker.add_argument("--measurement-id")
+    restored = sub.add_parser("completed-slots")
+    restored.add_argument("experiment_id")
+    restored.add_argument("--slots", required=True)
+    restored.add_argument("--results-dir", type=Path, required=True)
     worker.add_argument("--results-dir", type=Path, required=True)
     aggregate = sub.add_parser("aggregate")
+    aggregate.add_argument("--batch-ids", action="append", metavar="JSON")
     aggregate.add_argument("--results-dir", type=Path, required=True)
     aggregate.add_argument("--output-dir", type=Path, required=True)
     return parser
@@ -125,10 +107,24 @@ def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
         experiments = load_config(root)
+        if args.command == "completed-slots":
+            exp = next(e for e in experiments if e.id == args.experiment_id)
+            print(json.dumps(completed_slots(exp, json.loads(args.slots), root, args.results_dir)))
+            return 0
         if args.command == "worker":
             exp_id = args.job_id.partition(".")[0]
             exp = next((e for e in experiments if e.id == exp_id and not e.disable_reason), None)
             if exp is not None and exp.type not in DEDICATED_TYPES:
+                if args.measurement_id is not None:
+                    job = measurement_index(exp).get(args.measurement_id)
+                    if job is None or args.job_id != exp.id:
+                        raise ConfigError(f"unknown measurement: {args.measurement_id}")
+                    args.results_dir.mkdir(parents=True, exist_ok=True)
+                    try:
+                        run_worker(exp, job, root, args.results_dir, strict=True)
+                    finally:
+                        render_job_preview(exp, job, args.results_dir)
+                    return 0
                 if args.job_id == exp.id and not exp.parallelize:
                     for job in measurements(exp):
                         run_worker(exp, job, root, args.results_dir)
@@ -143,6 +139,14 @@ def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
                         return 0
             raise ConfigError(f"unknown measurement: {args.job_id}")
         if args.command == "aggregate":
+            active = set()
+            for raw in args.batch_ids or ():
+                if not raw:
+                    raise ConfigError("missing active batch IDs")
+                group = json.loads(raw)
+                if not isinstance(group, list) or not all(isinstance(key, str) and key for key in group):
+                    raise ConfigError("invalid active batch IDs")
+                active.update(group)
             for exp in experiments:
                 if exp.disable_reason is not None:
                     continue
@@ -155,6 +159,8 @@ def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
                     from experiment_runner.t5.report import render_table
 
                     render_table(exp, args.results_dir, args.output_dir)
+                elif args.batch_ids and exp.type not in DEDICATED_TYPES:
+                    render(exp, args.results_dir, args.output_dir, batch_ids=active)
                 else:
                     render(exp, args.results_dir, args.output_dir)
             return 0
@@ -164,7 +170,7 @@ def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
                 ids = json.loads(args.ids)
                 if not isinstance(ids, list):
                     raise ConfigError("--ids requires a JSON list of experiment IDs")
-            print(json.dumps(matrix_payload(experiments, ids), separators=(",", ":")))
+            print(json.dumps(matrix_payload(experiments, ids, history=args.github_history), separators=(",", ":")))
             return 0
         match = next((exp for exp in experiments if exp.id == args.experiment_id), None)
         if match is None:

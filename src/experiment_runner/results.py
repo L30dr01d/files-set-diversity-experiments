@@ -284,7 +284,8 @@ def _merge_fast_coverage(dataset, found):
     return result
 
 
-def collect_cells(experiment: Experiment, directory: Path, *, job: Measurement | None = None) -> dict:
+def collect_cells(experiment: Experiment, directory: Path, *, job: Measurement | None = None,
+                  batch_ids: set[str] | None = None) -> dict:
     # Validate even retired coordinates against the original layout, but never
     # return their cells or compare their embedded readings across retries.
     layout = experiment
@@ -301,6 +302,10 @@ def collect_cells(experiment: Experiment, directory: Path, *, job: Measurement |
             expected.setdefault(cell, {})[measurement.id] = measurement
     found = {}
     for path in sorted(directory.glob(f"**/{experiment.id}/*.json")):
+        if batch_ids is not None:
+            artifact = path.relative_to(directory).parts[0]
+            if not artifact.startswith("cells-") or artifact.removeprefix("cells-") not in batch_ids:
+                continue
         record = json.loads(path.read_text())
         if record["experiment"] != experiment.id:
             raise ValueError(f"unexpected experiment in {path}")

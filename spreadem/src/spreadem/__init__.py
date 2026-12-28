@@ -3,6 +3,10 @@
 import json
 from collections.abc import Sequence
 
+from .schedule import Batch, Item, pack
+
+__all__ = ["Batch", "Item", "build_matrix", "pack"]
+
 
 def build_matrix(rows: Sequence[dict]) -> dict:
     if len(rows) > 256:

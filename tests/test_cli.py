@@ -11,12 +11,10 @@ def test_matrix_payload_is_include_of_ids():
         Experiment("a", "score_per_measure", "t", ("d",), ("m",)),
         Experiment("b", "score_per_measure", "t", ("d",), ("m",), parallelize=False),
     ]
-    assert matrix_payload(experiments) == {
-        "include": [
-            {"id": "a", "experiment_id": "a", "type": "score_per_measure"},
-            {"id": "b", "experiment_id": "b", "type": "score_per_measure"},
-        ]
-    }
+    a, b = matrix_payload(experiments)["include"]
+    assert (a["experiment_id"], b["experiment_id"]) == ("a", "b")
+    assert a["id"] != b["id"]
+    assert a["slots"] == b["slots"] == ["score_per_measure.data=d.tools=m"]
 
 
 def _layout(root: Path) -> None:
@@ -45,7 +43,9 @@ def test_matrix_cli_prints_include(tmp_path: Path, capsys):
     _layout(tmp_path)
     assert main(["matrix"], root=tmp_path) == 0
     payload = json.loads(capsys.readouterr().out)
-    assert payload == {"include": [{"id": "ex1", "experiment_id": "ex1", "type": "score_per_measure"}]}
+    row, = payload["include"]
+    assert row["experiment_id"] == "ex1"
+    assert row["slots"] == ["score_per_measure.data=ds_one.tools=fake-measure"]
 
 
 def test_run_unknown_id_exits_one(tmp_path: Path, capsys):
@@ -127,3 +127,36 @@ def test_parallelize_config(tmp_path, fields, expected):
         raw["parallelize"] = invalid
         with pytest.raises(ConfigError, match="parallelize"):
             parse_config(payload)
+
+
+@pytest.mark.parametrize("failure", ["exception", "timeout"])
+def test_batch_worker_by_identity(tmp_path, monkeypatch, failure):
+    from experiment_runner.config import load_config
+    from experiment_runner.results import collect_cells
+
+    _layout(tmp_path)
+    (tmp_path / "datasets/ds_two").mkdir()
+    path = tmp_path / "experiments.json"
+    doc = json.loads(path.read_text())
+    doc["experiments"][0]["datasets"].append("ds_two")
+    path.write_text(json.dumps(doc))
+    exp, = load_config(tmp_path)
+    row, = matrix_payload([exp])["include"]
+    results = tmp_path / "out"
+
+    def compute(exp, dataset, columns, root, scratch, *, strict):
+        assert strict
+        if dataset == "ds_one" and failure == "exception":
+            raise RuntimeError("crash")
+        return {columns[0]: dict(value=0 if dataset == "ds_two" else None,
+                                 seconds=1, peak_memory_mib=None)}
+
+    monkeypatch.setattr("experiment_runner.worker.compute_measurement", compute)
+    for key, code in zip(row["slots"], [1, 0], strict=True):
+        assert main(["worker", exp.id, "--measurement-id", key,
+                     "--results-dir", str(results)], root=tmp_path) == code
+    assert len(list(results.glob("*.html"))) == 2
+    assert len(list(results.rglob("*.json"))) == 2
+    cells = collect_cells(exp, results)
+    assert cells["ds_two", "fake-measure"]["value"] == 0
+    assert (cells["ds_one", "fake-measure"] or {}).get("value") is None

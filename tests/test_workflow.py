@@ -11,11 +11,13 @@ TEXT += (ROOT / ".github/workflows/run-experiments.yml").read_text()
 
 def test_workflow_uses_matrix_output_and_uploads_json_cells():
     assert "python -m experiment_runner matrix" in TEXT
-    assert 'python -m experiment_runner worker "$EXPERIMENT_ID"' in TEXT
-    assert "EXPERIMENT_ID: ${{ matrix.id }}" in TEXT
+    worker = (ROOT / "tools/run-measurement.sh").read_text()
+    assert 'experiment_runner worker "$EXPERIMENT_ID"' in worker
+    assert '--measurement-id "$MEASUREMENT_ID"' in worker
+    assert "EXPERIMENT_ID: ${{ matrix.experiment_id }}" in TEXT
     assert "fromJSON(needs.matrix.outputs.matrix)" in TEXT
     assert "results/**/*.json" in TEXT
-    assert "results/${{ matrix.id }}.html" in TEXT
+    assert "results/*.html" in TEXT
     assert "name: plot-" not in TEXT
     assert "contents: read" in TEXT
     assert "fail-fast: false" in TEXT
@@ -96,7 +98,7 @@ def test_empty_matrix_skips_experiments_but_allows_gallery():
 
 def test_coverage_experiment_installs_clang():
     experiment = TEXT.split("\n  experiment:\n")[1].split("\n  site:\n")[0]
-    guard = "startsWith(matrix.type, 'coverage_')"
+    guard = "if: matrix.needs_analyzers"
     install = (
         "sudo apt-get install -y clang llvm autoconf autotools-dev bison flex "
         "libfl-dev gperf make gcc g++ cmake python3 help2man libelf-dev jq"
@@ -104,7 +106,7 @@ def test_coverage_experiment_installs_clang():
     assert guard in experiment
     assert "clang" in experiment
     assert "llvm" in experiment
-    run_at = experiment.index("experiment_runner worker")
+    run_at = experiment.index("bash tools/run-measurement.sh")
     step = experiment[experiment.index(guard) : run_at]
     assert install in step
     assert "\n      - " not in step.split(install, 1)[0]
@@ -155,3 +157,27 @@ def test_bbh_runs_once_and_publishes_only_rendered_reports():
     assert "needs.bbh.result == 'success'" in site
     assert "name: bbh-report" in site and "path: site/public/plots/36_bbh_failure_discovery" in site
     assert site.index("name: bbh-report") < site.index("npm run build")
+
+
+def test_batch_steps_and_history():
+    from spreadem.history import STEP_PREFIX
+    from spreadem.schedule import MAX_STEPS
+
+    workflow = (ROOT / ".github/workflows/run-experiments.yml").read_text()
+    assert "--github-history" in workflow
+    assert "actions: read" in workflow and "actions: read" in CALLER
+    assert "actions: write" not in workflow
+    assert "GITHUB_TOKEN:" not in workflow.split("\n  experiment:\n")[1]
+    steps = workflow.split(f"      - name: {STEP_PREFIX}")[1:]
+    assert len(steps) == MAX_STEPS
+    for index, text in enumerate(steps):
+        step = text.split("\n      - ", 1)[0]
+        field = f"matrix.slots[{index}]"
+        assert step.startswith("${{ " + field + " }}\n")
+        assert f"steps.ready.outcome == 'success' && {field}" in step
+        assert "!cancelled()" in step and f"!contains(fromJSON(steps.ready.outputs.completed), {index})" in step
+        assert "MEASUREMENT_ID: ${{ " + field + " }}" in step
+        assert "run: bash tools/run-measurement.sh" in step
+        assert "continue-on-error" not in step
+    for group in "abc":
+        assert f"needs.group-{group}.outputs.batch_ids" in CALLER

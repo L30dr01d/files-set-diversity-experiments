@@ -220,6 +220,7 @@ def run_coverage_with_filter_fast(
     output_dir: Path,
     render: bool = True,
     part: str = "coverage",
+    require_profiles: bool = False,
     run_file: RunFile = default_run_file,
     run_set: RunSet = default_run_set,
     reduce_fn: ReduceFn | None = None,
@@ -251,6 +252,8 @@ def run_coverage_with_filter_fast(
         tool: _stored_profiles(tool, paths, run_file, profile_root, timeout)
         for tool, _, _ in ANALYZERS
     }
+    if require_profiles and any(path is None for profiles in stored.values() for path in profiles):
+        raise TimeoutError(f"{dataset_name}: incomplete FAST adequacy profiles")
     counts = _adequate_counts(
         paths, stored, adequate_fn, output_dir / "adequate" / dataset_name
     )

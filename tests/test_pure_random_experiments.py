@@ -178,7 +178,8 @@ def test_score_seed_jobs_aggregate_without_overwriting_other_draws(tmp_path, mon
     jobs = list(ci_measurements(exp))
     rows = matrix_payload([exp])["include"]
     assert [job.seed for job in jobs] == list(range(-2, 8))
-    assert len({row["id"] for row in rows}) == 10
+    assert len({row["id"] for row in rows}) == 5
+    assert len({key for row in rows for key in row["slots"]}) == 10
     folder = tmp_path / "datasets/suite"
     folder.mkdir(parents=True)
     for name in ("a.sv", "b.sv"):

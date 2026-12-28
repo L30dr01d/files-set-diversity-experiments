@@ -241,7 +241,7 @@ def test_aggregate_removes_empty_preview_and_surfaces_export_error(tmp_path, mon
     preview.write_text("stale")
     plotly_figures.render(exp, tmp_path, tmp_path)
     assert not preview.exists()
-    monkeypatch.setattr(plotly_figures, "collect_cells", lambda *_: {("a", "first-measure"): {"value": 0}})
+    monkeypatch.setattr(plotly_figures, "collect_cells", lambda *_, **kwargs: {("a", "first-measure"): {"value": 0}})
     def fail_export(*args, **kwargs):
         raise RuntimeError("export failed")
     monkeypatch.setattr(Figure, "to_image", fail_export)
@@ -282,3 +282,84 @@ def test_levassor_marker_uses_remaining_count_and_trace_color():
     assert lines["first panhard decrease"].line.color == traces["panhard-measure"].line.color
     assert lines["Maximum Panhard + residual"].line.color == traces["Residual"].line.color
     assert (traces["Residual"].mode, traces["Residual"].line.dash) == ("lines", "dash")
+
+
+def test_stable_identity():
+    from dataclasses import replace
+    from experiment_runner.measurements import ci_measurements, measurement_id
+
+    exp = parse_config(dict(experiments=[dict(ordinary(), type="score_for_panhard",
+                                              options={"ranking": "dpi"})]))[0]
+
+    def keys(e):
+        return [measurement_id(e, job) for job in ci_measurements(e)]
+
+    original = keys(exp)
+    assert len(set(original)) == 20
+    assert set(original) == set(keys(replace(exp, id="other", datasets=("b", "a"), tools=exp.tools[::-1])))
+    assert set(original).isdisjoint(keys(replace(exp, options={"ranking": "rni"})))
+    assert set(original).isdisjoint(keys(replace(exp, tools=("x",))))
+    assert keys(replace(exp, tools=("x,y",))) != keys(replace(exp, tools=("x", "y")))
+    primary = replace(exp, type="score_for_random_filter", options={})
+    assert keys(primary) != keys(replace(primary, tools=primary.tools[::-1]))
+    rows = matrix_payload([exp], estimates=dict.fromkeys(original, 300))["include"]
+    assert sorted(len(row["slots"]) for row in rows) == [8, 12]
+    assert rows == matrix_payload([replace(exp, datasets=("b", "a"))],
+                                  estimates=dict.fromkeys(original, 300))["include"]
+
+
+def test_active_batch_selection(tmp_path):
+    from experiment_runner.results import write_cell
+
+    exp = parse_config(dict(experiments=[ordinary()]))[0]
+    job = measurements(exp)[0]
+    for folder, score in [("cells-old", .1), ("cells-current", .9)]:
+        write_cell(tmp_path / folder, exp, job, "a", "first-measure", dict(value=score))
+    with pytest.raises(ValueError, match="conflicting"):
+        collect_cells(exp, tmp_path)
+    assert collect_cells(exp, tmp_path, batch_ids={"current"})["a", "first-measure"]["value"] == .9
+    assert collect_cells(exp, tmp_path, batch_ids=set())["a", "first-measure"] is None
+
+
+def test_aggregate_keeps_dedicated_results(tmp_path, monkeypatch):
+    from dataclasses import replace
+    from experiment_runner import cli
+    exp = parse_config(dict(experiments=[ordinary()]))[0]
+    mutations = replace(exp, id="campaign", type="mutations")
+    monkeypatch.setattr(cli, "load_config", lambda root: [exp, mutations])
+    calls = []
+    monkeypatch.setattr(cli, "render", lambda e, *args, **kw: calls.append((e.id, kw)))
+    args = ["aggregate", "--results-dir", str(tmp_path), "--output-dir", str(tmp_path)]
+    assert main([*args, "--batch-ids", ""]) == 1
+    assert not calls
+    assert main([*args, "--batch-ids", '["one"]', "--batch-ids", '["two"]']) == 0
+    assert calls == [("demo", {"batch_ids": {"one", "two"}}), ("campaign", {})]
+
+
+def test_history_replans_from_named_steps(monkeypatch):
+    from io import BytesIO
+    import spreadem.history as history
+
+    exp = parse_config(dict(experiments=[ordinary()]))[0]
+    rows = matrix_payload([exp])["include"]
+    assert len(rows) == 2
+    steps = [dict(name="Measure " + key, status="completed", conclusion="success",
+                  started_at="2026-12-01T00:00:00Z", completed_at="2026-12-01T00:05:00Z")
+             for row in rows for key in row["slots"]]
+
+    def fetch(request, timeout):
+        assert request.get_header("Authorization") == "Bearer test"
+        if "/workflows/experiments.yml/runs?" in request.full_url:
+            data = {"workflow_runs": [dict(head_branch="master", id=5, run_number=1, status="completed")]}
+        else:
+            assert "/runs/5/attempts/1/jobs?" in request.full_url
+            data = {"jobs": [{"steps": steps}]}
+        return BytesIO(json.dumps(data).encode())
+
+    for name, value in dict(TOKEN="test", REPOSITORY="org/repo", RUN_NUMBER="2",
+                            REF_NAME="master", WORKFLOW_REF="org/repo/.github/workflows/experiments.yml@refs/heads/master").items():
+        monkeypatch.setenv("GITHUB_" + name, value)
+    monkeypatch.setattr(history, "urlopen", fetch)
+    batch, = matrix_payload([exp], history=True)["include"]
+    assert len(batch["slots"]) == 4
+    assert batch["seconds"] == 1200

@@ -1,6 +1,8 @@
 """Expand an experiment into independently runnable measurements."""
 
+import json
 from dataclasses import dataclass, replace
+from urllib.parse import quote
 
 from .config import Experiment, FASTR_ALGORITHMS, REPEATED_SCORE_TYPES, TIMING_TYPE, random_seeds
 
@@ -73,3 +75,43 @@ def ci_measurements(exp: Experiment):
                 yield replace(job, id=f"{job.id}.seed-{seed}", seed=seed)
         else:
             yield job
+
+
+def _token(value: str) -> str:
+    # Dots delimit fields and commas separate members of a field.
+    return quote(value, safe="").replace(".", "%2E")
+
+
+def measurement_id(exp: Experiment, job: Measurement) -> str:
+    """Stable timing key, independent of checkpoint numbers and display names."""
+    fields = [exp.type, "data=" + ",".join(map(_token, sorted(job.datasets)))]
+    tools = exp.tools
+    if exp.type in ("score_per_measure", "measure_per_set", TIMING_TYPE):
+        tools = job.columns
+    elif exp.type in REPEATED_SCORE_TYPES:
+        tools = tuple(set(tools) | {"panhard-measure"})
+    if tools:
+        if exp.type == "score_for_random_filter":
+            tools = (tools[0], *sorted(tools[1:]))
+        else:
+            tools = sorted(tools)
+        fields.append("tools=" + ",".join(map(_token, tools)))
+    options = dict(exp.options)
+    if job.seed is not None:
+        options["seed"] = job.seed
+    for name, value in sorted(options.items()):
+        encoded = value if name == "ranking" else json.dumps(value, sort_keys=True, separators=(",", ":"))
+        fields.append(f"{_token(name)}={_token(encoded)}")
+    if exp.type == "coverage_with_filter_fast":
+        fields.append("part=" + _token(job.columns[0]))
+    return ".".join(fields)
+
+
+def measurement_index(exp: Experiment) -> dict[str, Measurement]:
+    result = {}
+    for job in ci_measurements(exp):
+        key = measurement_id(exp, job)
+        if key in result:
+            raise ValueError(f"duplicate measurement in {exp.id}: {key}")
+        result[key] = job
+    return result

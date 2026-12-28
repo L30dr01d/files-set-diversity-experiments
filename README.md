@@ -5,8 +5,8 @@ Config-driven diversity experiments. Edit `experiments.json`, push, and browse t
 ```bash
 uv sync --locked --python 3.14 --extra fastr
 uv run --locked --extra fastr pytest
-uv run --locked --extra fastr python -m experiment_runner matrix
-uv run --locked --extra fastr python -m experiment_runner run 19_150_sv_panhard_filter_rni
+uv run --locked --extra fastr python -m experiment_runner matrix --ids '["00_algo_similar_vs_diverse"]'
+uv run --locked --extra fastr python -m experiment_runner run 20_algo_panhard_filter_rni
 ```
 
 To update a dependency, change its exact version or Git commit in every affected `pyproject.toml`, run `uv lock`, and review the `uv.lock` diff. Commit the manifests and lockfile together. The locked commands above fail if they disagree.
@@ -48,7 +48,7 @@ Coverage experiments require matching MC/DC-capable Clang and LLVM tools plus `j
 The measure plots use consistent colors for Panhard (blue), Levassor (orange), Levassor v4 (pink), Poisson (green), and NCD1 (red). Coverage plots use Icarus `C0` and Verilator `C1`. The shared-suite column in `coverage_with_filter_fast` uses purple.
 Spawned workers are capped at 4 GiB so a runaway score cannot take down the GitHub runner.
 
-The t5 classification experiment reports its results in a table. BBH presents a static table and figures. Other experiments produce interactive Plotly figures. **Fit to scale** is the default. Coverage and files-kept percentages use 0–100%. Normalized scores use 0–1, expanding when needed to include residuals and adjusted scores outside that interval. **Fit to data** adjusts each Y-axis to its observations. Each ordinary job artifact includes a self-contained HTML preview of its assigned measurements. Open `<job-id>.html` offline to inspect the job, including any gaps for failed measurements. The accompanying JSON records use the same record fields: `experiment`, `measurement`, `dataset`, `column`, and `payload`. The payload holds the measurements specific to that experiment type. The gallery aggregates ordinary experiments from JSON. It receives the rendered BBH report separately.
+The t5 classification experiment reports its results in a table. BBH presents a static table and figures. Other experiments produce interactive Plotly figures. **Fit to scale** is the default. Coverage and files-kept percentages use 0–100%. Normalized scores use 0–1, expanding when needed to include residuals and adjusted scores outside that interval. **Fit to data** adjusts each Y-axis to its observations. Each ordinary job artifact includes one self-contained HTML preview per measurement. Open the numbered HTML files offline to inspect results and gaps. The accompanying JSON records use the same record fields: `experiment`, `measurement`, `dataset`, `column`, and `payload`. The payload holds the measurements specific to that experiment type. The gallery aggregates ordinary experiments from JSON. It receives the rendered BBH report separately.
 
 Wherever Panhard and residual appear together, two dashed lines show the residual and `Panhard + residual − initial residual`. The latter starts at the initial Panhard score. Experiments 20, 21 and 31 compute it separately for each run before taking the minimum, median and maximum. Missing initial residuals exclude that run from the adjusted series.
 
@@ -60,9 +60,13 @@ Experiments 20, 21 and 31 also mark the first decrease in each of Panhard and Le
 
 Assign each ordinary experiment ID to one group in `.github/workflows/experiments.yml`. Each group calls `run-experiments.yml` with its own JSON list. SpreadEm checks each expanded matrix against the 256-job limit. To add a group, add another call and include its job and planning output in the gallery dependencies and condition. Disabled experiments stay in the lists and generate zero CI jobs.
 
-By default, CI runs all calculations for an experiment sequentially in one job and uploads one artifact with all JSON records and a combined HTML preview. Set `"parallelize": true` on an experiment in `experiments.json` to split its calculations across jobs. Omitting the flag or setting it to `false` keeps them together. Mutations, t5 classification and BBH failure discovery each use a dedicated workflow.
+SpreadEm schedules each experiment independently. Each batch shares setup and runs up to 12 named measurements sequentially, targeting 60 minutes of work. Setup and artifact upload add time. A longer measurement runs alone. The target never terminates a measurement.
 
-With parallelization enabled, ordinary score jobs run one dataset and scoring tool. Filter-score jobs run one dataset with all scorers. Parallel Panhard and pure-random score experiments use one job per dataset and seed. Experiment 21 splits each ranking into 80 jobs. Experiment 20 keeps all datasets and seeds together in one job per ranking. Timing runs optimized Panhard, FAST and original Panhard independently per dataset. Parallel FAST coverage (experiment 25) runs ten draw jobs and one adequacy job. Each draw uses the same files for both analyzers at each budget. The gallery combines available draws in numerical order and reports missing jobs. Local runs, other coverage types and issue experiments remain sequential. The gallery collects all completed artifacts and shows gaps for missing measurements.
+Each CI planner reads GitHub Actions step history for the previous 20 completed runs of this workflow on the same branch. The estimate is the median of up to five recent successful first-attempt observations per measurement ID. Multiple observations in one run count as one median. Failed, skipped and restored steps are excluded. No timing artifacts are stored. Unknown measurements, including those with only old numbered steps, receive 30 minutes. Local planning uses this default unless you supply `--github-history` and a GitHub Actions environment with read access. Use `--ids` to preview one workflow group at a time.
+
+Experiment IDs still select reports and CLI runs. Timing IDs describe the type, input datasets, tools, options and seed or draw. Changing the order of datasets preserves their history. The same work in two experiments shares estimates and runs separately. Numeric worker IDs remain valid for existing checkpoints. To run a single planned slot, use `worker <experiment-id> --measurement-id '<slot>' --results-dir results` with an exact string from the matrix's `slots` array.
+
+Ordinary CI batching is automatic. The existing `parallelize` flag still determines whether FAST coverage uses the separate draw and adequacy format. Mutations, T5 classification and BBH failure discovery retain dedicated workflows. A failed measurement leaves later steps runnable. Seeded retries restore matching batch checkpoints from this workflow run. The gallery uses only active ordinary batch IDs so a replanned run cannot mix in obsolete batches. When adding a workflow group, pass its batch IDs to the gallery alongside the other groups.
 
 ```bash
 uv run --locked --extra fastr python -m experiment_runner matrix --ids '["00_algo_similar_vs_diverse"]'
